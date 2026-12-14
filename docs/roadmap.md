@@ -34,3 +34,6 @@ Optional linked peak compression, hard knee, adjustable timing, gain reduction m
 
 ## 0.8.1 Audio Exciter
 Dynamics Compressor validated by user. Optional bass/air parallel harmonic synthesis, independent amounts, drive, headroom normalization and smoothing. No oversampling or true-peak guarantee. Validate harmonic generation, bypass, mute, persistence and regression on macOS. Next: device profiles and product usability review.
+
+## 0.9.0 Device Profiles
+Audio Exciter validated by user. Stable UID-keyed snapshots, explicit save/recall/update/delete and optional auto recall on actual output change. Both EQ banks and sound effects stored; global volumes and limiter unchanged; positive makeup and booster excluded. Unprofiled outputs use neutral sound when auto recall is active and the bank is nonempty. Validate same-name devices, fallback and persistence on macOS. Next: headphone correction.

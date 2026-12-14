@@ -26,6 +26,9 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var outputSampleRate: Double = 48000
     @Published private(set) var outputDevices: [OutputDevice] = []
     @Published private(set) var selectedOutputUID = ""
+    @Published private(set) var currentOutputUID: String?
+    @Published private(set) var deviceProfiles: [String:DeviceProfile] = [:]
+    @Published private(set) var autoDeviceProfiles = true
     @Published private(set) var defaultOutputName = "Default output"
     @Published private(set) var outputWarning: String?
     @Published private(set) var message = "Enable system audio to begin."
@@ -68,6 +71,8 @@ final class WaveEQModel: ObservableObject {
         stereo = Self.load(StereoSettings.self,key: "waveeq.stereo.v1") ?? StereoSettings()
         compressor = Self.load(CompressorSettings.self,key: "waveeq.compressor.v1") ?? CompressorSettings()
         exciter = Self.load(ExciterSettings.self,key: "waveeq.exciter.v1") ?? ExciterSettings()
+        deviceProfiles = (Self.load([String:DeviceProfile].self,key: "waveeq.deviceProfiles.v1") ?? [:]).filter { !$0.key.isEmpty && $0.key == $0.value.id }
+        autoDeviceProfiles = defaults.object(forKey: "waveeq.autoDeviceProfiles.v1") as? Bool ?? true
         engine.setExciter(exciter)
         engine.setCompressor(compressor)
         engine.setStereo(stereo)
@@ -119,6 +124,7 @@ final class WaveEQModel: ObservableObject {
             let name = selected?.name ?? defaultOutputName
             if outputName != name { outputName = name }
             if let rate = try? HAL.rate(device), rate.isFinite, rate > 0, rate != outputSampleRate { outputSampleRate = rate }
+            trackProfileOutput(device)
             if isActive {
                 do {
                     try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: device)
@@ -131,17 +137,84 @@ final class WaveEQModel: ObservableObject {
                     if let rate = try? HAL.rate(fallback), rate.isFinite, rate > 0 { outputSampleRate = rate }
                     outputWarning = "Selected output failed. Using system output: " + error.localizedDescription
                     NSLog("[WaveEQ] %@", outputWarning ?? "")
+                    trackProfileOutput(fallback)
                     try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: fallback)
                 }
             }
         } catch {
             engine.stop()
+            currentOutputUID = nil
             isActive = false
             meterStore.update([:])
             hasError = true
             message = error.localizedDescription
             NSLog("[WaveEQ] Audio stopped: %@", message)
         }
+    }
+    var currentDeviceProfile: DeviceProfile? {
+        currentOutputUID.flatMap { deviceProfiles[$0] }
+    }
+    private func trackProfileOutput(_ device: AudioObjectID) {
+        // Match the actual resolved output, including system default/fallback.
+        // Never guess by name, nor use a transient object ID as persistent identity.
+        let raw = try? HAL.string(device,kAudioDevicePropertyDeviceUID)
+        let uid = raw.flatMap { $0.isEmpty ? nil : $0 }
+        guard uid != currentOutputUID else { return }
+        let previous = currentOutputUID
+        currentOutputUID = uid
+        if let recall = DeviceProfileRecall.resolve(uid: uid,previousUID: previous,automatic: autoDeviceProfiles,profiles: deviceProfiles) {
+            // Stop the previous route before changing its processing parameters.
+            // Reconcile creates the new output using the recalled configuration.
+            engine.stop()
+            applyDeviceSettings(recall)
+        }
+    }
+    func setAutoDeviceProfiles(_ enabled: Bool) {
+        guard enabled != autoDeviceProfiles else { return }
+        autoDeviceProfiles = enabled
+        defaults.set(enabled,forKey: "waveeq.autoDeviceProfiles.v1")
+        if let recall = DeviceProfileRecall.resolve(uid: currentOutputUID,previousUID: nil,automatic: enabled,profiles: deviceProfiles) {
+            applyDeviceSettings(recall)
+        }
+    }
+    func saveDeviceProfile() {
+        guard let uid=currentOutputUID else { return }
+        let graphic = eqMode=="Expert" ? (Self.load(EQSettings.self,key: "waveeq.settings.v1") ?? EQSettings()) : settings
+        let expert = eqMode=="Expert" ? settings : (Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(expertBands: ExpertEQ.flat))
+        let snapshot=DeviceProfileSettings(graphic: graphic,expert: expert,mode: eqMode,balance: balance,
+                                           stereo: stereo,compressor: compressor,exciter: exciter)
+        deviceProfiles[uid]=DeviceProfile(id: uid,name: outputName,settings: snapshot)
+        save(deviceProfiles,key: "waveeq.deviceProfiles.v1")
+    }
+    func recallDeviceProfile() {
+        guard let profile=currentDeviceProfile else { return }
+        applyDeviceSettings(profile.settings)
+    }
+    func deleteDeviceProfile() {
+        guard let uid=currentOutputUID else { return }
+        deviceProfiles.removeValue(forKey: uid)
+        save(deviceProfiles,key: "waveeq.deviceProfiles.v1")
+    }
+    private func applyDeviceSettings(_ value: DeviceProfileSettings) {
+        let snapshot=value.normalized
+        engine.setBoosterDB(0)
+        eqMode=snapshot.mode
+        settings=snapshot.activeEQ
+        defaults.set(eqMode,forKey: "waveeq.eqMode.v1")
+        save(snapshot.graphic,key: "waveeq.settings.v1")
+        save(snapshot.expert,key: "waveeq.expertSettings.v1")
+        let graphicSelection=PresetSelection.resolve(nil,settings: snapshot.graphic,profiles: profiles)
+        let expertSelection=PresetSelection.resolve(nil,settings: snapshot.expert,profiles: profiles)
+        defaults.set(graphicSelection,forKey: "waveeq.selectedPreset.v1")
+        defaults.set(expertSelection,forKey: "waveeq.expertPreset.v1")
+        selectedPresetID=eqMode=="Expert" ? expertSelection : graphicSelection
+        // These setters persist only the working settings, never the profile bank.
+        setBalance(snapshot.balance)
+        updateStereo(snapshot.stereo)
+        updateCompressor(snapshot.compressor)
+        updateExciter(snapshot.exciter)
+        engine.apply(settings,volumes: volumes,master: master)
+        syncBooster()
     }
     func selectOutput(_ uid: String) {
         guard uid != selectedOutputUID else { return }

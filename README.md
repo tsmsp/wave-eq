@@ -2,6 +2,14 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.9.0 — Device Profiles
+
+- Explicit save/update/recall/delete per stable Core Audio output UID. Auto recall on resolved output change (including system default and fallback), enabled by default. No writes to macOS device defaults.
+- Saves both EQ banks and mode, balance, stereo, compressor and exciter. Master, per-app volumes, limiter and spectrum stay global; booster resets and compressor makeup is zero on recall. Profile edits never overwrite snapshots automatically.
+- With auto recall and at least one saved profile, unsaved outputs receive neutral sound settings. Disabling auto recall keeps current sound. If a device UID is unavailable, do not guess or recall. Deleting a profile leaves current working settings unchanged.
+- Stops old routes before automatic recall on output change; manual recall updates current routes without a routing rebuild. Profile changes persist locally. No changes to DSP or supported hardware formats.
+- Offline tests added; macOS build and physical switching verification pending.
+
 ## 0.8.1 — Audio Exciter
 
 - Optional parallel even-harmonic synthesis: Bass (nominal 40–180 Hz source), Air (1.8 kHz to min(5.5 kHz, 0.12 × sample rate) source), independent 0–100% amounts, drive 1–4×. Off by default. Air bypassed below 24 kHz.

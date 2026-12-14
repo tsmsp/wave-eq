@@ -13,6 +13,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.stereoExpanded") private var stereoExpanded = true
     @AppStorage("waveeq.console.compressorExpanded") private var compressorExpanded = true
     @AppStorage("waveeq.console.exciterExpanded") private var exciterExpanded = false
+    @AppStorage("waveeq.console.deviceProfilesExpanded") private var deviceProfilesExpanded = false
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -25,6 +26,9 @@ struct EqualizerView: View {
                 .padding(.horizontal,10).padding(.bottom,8)
             ScrollView {
                 VStack(spacing: 6) {
+                    StudioPanel(title: "Device Profiles",expanded: $deviceProfilesExpanded) {
+                        StudioDeviceProfilesPanel(model: model)
+                    }
                     StudioPanel(title: "Application Mixer",expanded: $mixerExpanded) { mixerCard }
                     StudioPanel(title: "Live Spectrum",expanded: $spectrumExpanded,
                                 enabled: Binding(get: { model.spectrumEnabled },set: { model.setSpectrumEnabled($0) })) {
@@ -173,7 +177,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.8.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.9.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
