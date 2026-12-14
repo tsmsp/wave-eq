@@ -4,14 +4,17 @@ import WaveEQCore
 struct LiveAudioPanel: View {
     @ObservedObject var store: MeterStore
     let active: Bool
+    @Binding var enabled: Bool
     var body: some View {
         let meter = store.overview
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text("Live spectrum").font(.headline)
                 Spacer()
-                Text(active ? "Post-EQ" : "Off").font(.caption2).foregroundStyle(.secondary)
+                Toggle("Live spectrum", isOn: $enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    .help("Enable or disable spectrum analysis")
             }
+            if enabled {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(0..<AudioMeter.bandCount, id: \.self) { i in
                     GeometryReader { g in
@@ -31,6 +34,7 @@ struct LiveAudioPanel: View {
             }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             LevelBar(meter: meter)
             Text("Highest measured channel · not final output mix").font(.caption2).foregroundStyle(.secondary)
+            }
         }.padding(12)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08)))

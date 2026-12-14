@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.4.1 — Balance, spectrum and mixer stability
+
+- Balance has a visible center mark, clickable center reset and a ±6% center detent.
+- Persistent spectrum switch pauses sample capture and FFT; peak/RMS remain available in the mixer.
+- Active apps are assigned independent routes up to eight, with custom-volume apps prioritized. Keep existing routes while their audio processes exist; retain unchanged dedicated routes during topology changes. Ordinary volume edits do not rebuild already allocated channels.
+- Remaining apps share the global channel. Concurrent aggregate-device behavior on physical hardware still requires validation; this is a mitigation for route churn, not proof of a fix for every mixer conflict.
+
 ## 0.4.0 — Audio monitoring and balance
 
 - Real post-DSP peak/RMS and 16-band mono FFT spectrum; analysis runs outside the device callback.

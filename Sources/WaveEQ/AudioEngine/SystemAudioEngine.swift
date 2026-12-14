@@ -7,6 +7,7 @@ final class SystemAudioEngine {
     private var routes: [AudioRoute] = []
     private var signature: Signature?
     private var balance: Float = 0
+    private var spectrumEnabled = true
     private struct Signature: Equatable {
         let output: AudioObjectID
         let rate: Double
@@ -17,30 +18,38 @@ final class SystemAudioEngine {
         let output = try HAL.output()
         let rate = try HAL.rate(output)
         let own = try HAL.ownObjects().sorted()
-        let selected = Dictionary(uniqueKeysWithValues: apps.filter {
-            (volumes[$0.id] ?? 1) < 0.999 && !$0.objects.isEmpty
-        }.map { ($0.id,$0.objects) })
+        let previous = signature?.selected ?? [:]
+        let candidates = Dictionary(uniqueKeysWithValues: apps.map { ($0.id,$0.objects) })
+        let selected = MixerRouting.selected(candidates: candidates, active: Set(apps.filter { $0.active }.map(\.id)),
+                                             previous: previous, volumes: volumes, own: Set(own))
         let next = Signature(output: output, rate: rate, own: own, selected: selected)
         if next == signature {
             for route in routes { try route.checkHealth() }
             apply(settings, volumes: volumes, master: master)
             return
         }
-        stop()
-        try HAL.validateOutput(output)
         do {
-            // Each app appears in exactly one channel. Other apps and system sounds use the global route.
+            try HAL.validateOutput(output)
+            let sameOutput = signature?.output == output && signature?.rate == rate
+            if !sameOutput { stop() }
+            // Remove the old global tap before changing exclusions; never overlap taps.
+            // Keep unchanged dedicated routes alive so another app's volume/topology cannot restart them.
+            let kept = routes.filter { $0.key != "__global" && previous[$0.key] != nil && previous[$0.key] == selected[$0.key] }
+            let keptKeys = Set(kept.map(\.key))
+            for route in routes.reversed() where !keptKeys.contains(route.key) { route.stop() }
+            routes = kept
             let excluded = Array(Set(own + selected.values.flatMap { $0 })).sorted()
-            let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
-            routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master))
-            for (key, objects) in selected.sorted(by: { $0.key < $1.key }) {
+            for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
-                                             settings: settings, volume: master*(volumes[key] ?? 1)))
+                                             settings: settings, volume: master*(volumes[key] ?? 1),
+                                             balance: balance, spectrumEnabled: spectrumEnabled))
             }
-            for route in routes { route.setBalance(balance) }
+            let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
+            routes.append(try AudioRoute(key: "__global", description: global, output: output,
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled))
             signature = next
+            apply(settings, volumes: volumes, master: master)
         } catch {
             stop()
             throw error
@@ -54,6 +63,10 @@ final class SystemAudioEngine {
     func setBalance(_ value: Float) {
         balance = value
         for route in routes { route.setBalance(value) }
+    }
+    func setSpectrumEnabled(_ enabled: Bool) {
+        spectrumEnabled = enabled
+        for route in routes { route.setSpectrumEnabled(enabled) }
     }
     func meters() -> [String: AudioMeter] {
         Dictionary(uniqueKeysWithValues: routes.compactMap { route in

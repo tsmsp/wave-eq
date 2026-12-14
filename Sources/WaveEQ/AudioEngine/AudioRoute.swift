@@ -14,7 +14,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -44,6 +44,8 @@ final class AudioRoute {
             guard let context = WaveEQDSPCreate(rate) else { throw AudioFailure.unsupported("Could not initialize audio processing.") }
             dsp = context
             configure(settings, volume: volume)
+            setBalance(balance)
+            setSpectrumEnabled(spectrumEnabled)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -59,6 +61,9 @@ final class AudioRoute {
         gains.withUnsafeBufferPointer {
             WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*gain)
         }
+    }
+    func setSpectrumEnabled(_ enabled: Bool) {
+        if let dsp { WaveEQDSPSetSpectrumEnabled(dsp, enabled ? 1 : 0) }
     }
     func setBalance(_ value: Float) {
         if let dsp { WaveEQDSPSetBalance(dsp, value) }

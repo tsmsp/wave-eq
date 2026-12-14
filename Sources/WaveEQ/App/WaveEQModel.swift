@@ -10,6 +10,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var volumes: [String: Float] = [:]
     @Published private(set) var master: Float = 1
     @Published private(set) var balance: Float = 0
+    @Published private(set) var spectrumEnabled = true
     let meterStore = MeterStore()
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
@@ -41,8 +42,10 @@ final class WaveEQModel: ObservableObject {
             previousMaster = saved
         }
         if let saved = Self.load(Float.self, key: "waveeq.balance.v1"), saved.isFinite {
-            balance = min(1,max(-1,saved))
+            balance = StereoBalance.centered(saved)
         }
+        spectrumEnabled = defaults.object(forKey: "waveeq.spectrumEnabled.v1") as? Bool ?? true
+        engine.setSpectrumEnabled(spectrumEnabled)
         engine.setBalance(balance)
         selectedPresetID = PresetSelection.resolve(defaults.string(forKey: "waveeq.selectedPreset.v1"), settings: settings, profiles: profiles)
         refresh()
@@ -148,9 +151,15 @@ final class WaveEQModel: ObservableObject {
         engine.apply(settings, volumes: volumes, master: master)
     }
     func setBalance(_ value: Float) {
-        balance = value.isFinite ? min(1,max(-1,value)) : 0
+        balance = StereoBalance.centered(value)
         engine.setBalance(balance)
         save(balance, key: "waveeq.balance.v1")
+    }
+    func setSpectrumEnabled(_ enabled: Bool) {
+        spectrumEnabled = enabled
+        defaults.set(enabled, forKey: "waveeq.spectrumEnabled.v1")
+        engine.setSpectrumEnabled(enabled)
+        meterStore.update(engine.meters())
     }
     func toggleMasterMute() {
         setMaster(master == 0 ? previousMaster : 0)

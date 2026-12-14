@@ -7,6 +7,7 @@ WaveEQDSP *WaveEQDSPCreate(double rate);
 void WaveEQDSPDestroy(WaveEQDSP *dsp);
 void WaveEQDSPConfigure(WaveEQDSP *dsp, const float *gains, float level);
 #define WAVEEQ_SPECTRUM_BANDS 16
+void WaveEQDSPSetSpectrumEnabled(WaveEQDSP *dsp, int enabled);
 void WaveEQDSPSetBalance(WaveEQDSP *dsp, float balance);
 // Call from one non-realtime thread only. Peak/RMS and spectrum are post-DSP.
 int WaveEQDSPReadMeter(WaveEQDSP *dsp, float *peak, float *rms, float *bands);

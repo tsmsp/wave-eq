@@ -32,6 +32,40 @@ final class RealtimeDSPTests: XCTestCase {
         let expected = Int(16*log(1000.0/25)/log(20000.0/25))
         XCTAssertEqual(bands.firstIndex(of: bands.max()!),expected)
     }
+    func testSpectrumOffKeepsAudioAndMeters() throws {
+        let dsp = try XCTUnwrap(WaveEQDSPCreate(48000))
+        defer { WaveEQDSPDestroy(dsp) }
+        WaveEQDSPSetSpectrumEnabled(dsp,0)
+        var input = [Float](repeating: 0.25,count: 8192*2)
+        var output = [Float](repeating: 0,count: input.count)
+        func render() {
+            let status = input.withUnsafeMutableBufferPointer { a in
+                output.withUnsafeMutableBufferPointer { b in
+                    WaveEQDSPProcessStereo(dsp,a.baseAddress!,b.baseAddress!,8192)
+                }
+            }
+            XCTAssertEqual(status,0)
+        }
+        render()
+        XCTAssertEqual(output.last!,0.25,accuracy: 0.0001)
+        var peak: Float = 0, rms: Float = 0
+        var bands = [Float](repeating: 1,count: AudioMeter.bandCount)
+        let available = bands.withUnsafeMutableBufferPointer {
+            WaveEQDSPReadMeter(dsp,&peak,&rms,$0.baseAddress!)
+        }
+        XCTAssertEqual(available,1)
+        XCTAssertEqual(peak,0.25,accuracy: 0.001)
+        XCTAssertGreaterThan(rms,0)
+        XCTAssertTrue(bands.allSatisfy { $0 == 0 })
+        WaveEQDSPSetSpectrumEnabled(dsp,1)
+        for i in 0..<8192 {
+            let x = Float(0.4*sin(2*Double.pi*1000*Double(i)/48000))
+            input[2*i]=x; input[2*i+1]=x
+        }
+        render()
+        _ = bands.withUnsafeMutableBufferPointer { WaveEQDSPReadMeter(dsp,&peak,&rms,$0.baseAddress!) }
+        XCTAssertGreaterThan(bands.max() ?? 0,0.1)
+    }
     func testMeterEnvelopeAndSilence() {
         XCTAssertEqual(AudioMeter.db(0),-60)
         XCTAssertEqual(AudioMeter.normalized(1),1)

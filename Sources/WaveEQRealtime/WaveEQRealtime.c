@@ -20,7 +20,7 @@ struct WaveEQDSP {
     float currentBalance, peakEnvelope, rmsPower;
     // The writer owns one block; the reader copies only a completed block.
     _Atomic uint32_t version[2];
-    _Atomic int published;
+    _Atomic int published, spectrumEnabled;
     _Atomic float samples[2][FFT_N];
     uint32_t writeIndex, writeBlock;
     float real[FFT_N], imag[FFT_N], window[FFT_N];
@@ -39,6 +39,7 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     atomic_init(&d->frames,0); atomic_init(&d->fault,0);
     atomic_init(&d->balance,0); atomic_init(&d->peak,0); atomic_init(&d->rms,0);
     atomic_init(&d->published,-1);
+    atomic_init(&d->spectrumEnabled,1);
     d->cachedBlock=-1;
     for(int b=0;b<2;b++){
         atomic_init(&d->version[b],b==0?1:0);
@@ -62,6 +63,16 @@ void WaveEQDSPConfigure(WaveEQDSP *d,const float *g,float level){
 }
 void WaveEQDSPSetBalance(WaveEQDSP *d,float balance){
     atomic_store_explicit(&d->balance,isfinite(balance)?fmaxf(-1,fminf(1,balance)):0,memory_order_relaxed);
+}
+// Called on the same non-realtime thread as ReadMeter.
+void WaveEQDSPSetSpectrumEnabled(WaveEQDSP *d,int enabled){
+    if(!d) return;
+    int next=enabled!=0;
+    int previous=atomic_exchange_explicit(&d->spectrumEnabled,next,memory_order_acq_rel);
+    if(previous!=next){
+        memset(d->cachedBands,0,sizeof(d->cachedBands));
+        d->cachedBlock=-1;
+    }
 }
 static void capture(WaveEQDSP *d,float mono){
     uint32_t b=d->writeBlock;
@@ -110,6 +121,10 @@ int WaveEQDSPReadMeter(WaveEQDSP *d,float *peak,float *rms,float *bands){
     if(!d || !peak || !rms || !bands) return 0;
     *peak=atomic_load_explicit(&d->peak,memory_order_relaxed);
     *rms=atomic_load_explicit(&d->rms,memory_order_relaxed);
+    if(!atomic_load_explicit(&d->spectrumEnabled,memory_order_acquire)){
+        memset(bands,0,sizeof(d->cachedBands));
+        return atomic_load_explicit(&d->frames,memory_order_relaxed)!=0;
+    }
     int b=atomic_load_explicit(&d->published,memory_order_acquire);
     if(b>=0){
         uint32_t v=atomic_load_explicit(&d->version[b],memory_order_acquire);
@@ -197,6 +212,8 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
     float peak=0; double sum=0;
+    int spectrum=atomic_load_explicit(&d->spectrumEnabled,memory_order_acquire);
+    if(!spectrum){d->writeIndex=0; atomic_store_explicit(&d->published,-1,memory_order_release);}
     for(uint32_t f=0;f<ni;f++){
         float delta=target-d->currentLevel;
         d->currentLevel+=fmaxf(-step,fminf(step,delta));
@@ -215,7 +232,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         }
         peak=fmaxf(peak,fmaxf(fabsf(left),fabsf(right)));
         sum+=((double)left*left+(double)right*right)*.5;
-        capture(d,(left+right)*.5f);
+        if(spectrum) capture(d,(left+right)*.5f);
     }
     d->peakEnvelope=fmaxf(peak,d->peakEnvelope*expf(-(float)ni/(float)(d->rate*.25)));
     float alpha=1-expf(-(float)ni/(float)(d->rate*.15));
