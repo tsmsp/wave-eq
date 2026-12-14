@@ -70,6 +70,9 @@ final class AudioRoute {
             WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*cachedGain)
         }
     }
+    func setBoosterDB(_ db: Float) {
+        if let dsp { WaveEQDSPSetBoosterDB(dsp,db) }
+    }
     func setLimiter(_ settings: LimiterSettings) {
         if let dsp { WaveEQDSPSetLimiter(dsp,settings.enabled ? 1 : 0,settings.linearCeiling) }
     }

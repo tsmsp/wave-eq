@@ -12,6 +12,8 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var balance: Float = 0
     @Published private(set) var spectrumEnabled = true
     @Published private(set) var limiter = LimiterSettings()
+    @Published private(set) var boosterDB: Float = 0
+    @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
@@ -75,6 +77,7 @@ final class WaveEQModel: ObservableObject {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
     func refresh() {
+        defer { syncBooster() }
         do {
             let next = try HAL.processes()
             if apps != next { apps = next }
@@ -143,6 +146,7 @@ final class WaveEQModel: ObservableObject {
     }
     func stop() {
         engine.stop()
+        syncBooster()
         meterStore.update([:])
         isActive = false
         hasError = false
@@ -207,6 +211,15 @@ final class WaveEQModel: ObservableObject {
         engine.setBalance(balance)
         save(balance, key: "waveeq.balance.v1")
     }
+    private func syncBooster() {
+        let available = isActive && engine.canBoost
+        if boosterAvailable != available { boosterAvailable = available }
+        if boosterDB != engine.boosterDB { boosterDB = engine.boosterDB }
+    }
+    func setBoosterDB(_ value: Float) {
+        engine.setBoosterDB(isActive ? value : 0)
+        syncBooster()
+    }
     func setLimiterEnabled(_ enabled: Bool) {
         var next = limiter
         next.enabled = enabled
@@ -220,6 +233,7 @@ final class WaveEQModel: ObservableObject {
     private func updateLimiter(_ next: LimiterSettings) {
         limiter = next
         engine.setLimiter(next)
+        syncBooster()
         save(next,key: "waveeq.limiter.v1")
     }
     func setSpectrumEnabled(_ enabled: Bool) {

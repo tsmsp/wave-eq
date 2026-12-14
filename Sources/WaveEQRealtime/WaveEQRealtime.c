@@ -21,6 +21,8 @@ struct WaveEQDSP {
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
+    _Atomic float boosterTarget;
+    float boosterGain, boosterStep;
     // The writer owns one block; the reader copies only a completed block.
     _Atomic uint32_t version[2];
     _Atomic int published, spectrumEnabled;
@@ -47,6 +49,9 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     atomic_init(&d->limiterCeiling,0.891250938f);
     atomic_init(&d->reductionDB,0);
     d->limiterGain=1;
+    atomic_init(&d->boosterTarget,1);
+    d->boosterGain=1;
+    d->boosterStep=3.0f/(float)(rate*.02);
     d->limiterRelease=1-expf(-1/(float)(rate*.08));
     d->cachedBlock=-1;
     for(int b=0;b<2;b++){
@@ -76,6 +81,11 @@ void WaveEQDSPSetLimiter(WaveEQDSP *d,int enabled,float ceiling){
     if(!d) return;
     atomic_store_explicit(&d->limiterCeiling,isfinite(ceiling)?fmaxf(0.251188643f,fminf(1,ceiling)):0.891250938f,memory_order_relaxed);
     atomic_store_explicit(&d->limiterEnabled,enabled!=0,memory_order_release);
+}
+void WaveEQDSPSetBoosterDB(WaveEQDSP *d,float db){
+    if(!d) return;
+    float clamped=isfinite(db)?fmaxf(0,fminf(12,db)):0;
+    atomic_store_explicit(&d->boosterTarget,powf(10,clamped/20),memory_order_relaxed);
 }
 float WaveEQDSPGainReductionDB(WaveEQDSP *d){
     if(!d || !atomic_load_explicit(&d->limiterEnabled,memory_order_acquire)) return 0;
@@ -233,7 +243,8 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     int limiter=atomic_load_explicit(&d->limiterEnabled,memory_order_acquire);
     float ceiling=atomic_load_explicit(&d->limiterCeiling,memory_order_relaxed);
     float minimumGain=1;
-    if(!limiter){d->limiterGain=1;d->reductionEnvelope=0;}
+    float boost=limiter?atomic_load_explicit(&d->boosterTarget,memory_order_relaxed):1;
+    if(!limiter){d->limiterGain=1;d->reductionEnvelope=0;d->boosterGain=1;}
     int spectrum=atomic_load_explicit(&d->spectrumEnabled,memory_order_acquire);
     if(!spectrum){d->writeIndex=0; atomic_store_explicit(&d->published,-1,memory_order_release);}
     for(uint32_t f=0;f<ni;f++){
@@ -254,6 +265,9 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
             right*=1+fminf(0,d->currentBalance);
         }
         if(limiter){
+            float bdGain=boost-d->boosterGain;
+            d->boosterGain+=fmaxf(-d->boosterStep,fminf(d->boosterStep,bdGain));
+            left*=d->boosterGain;right*=d->boosterGain;
             float p=fmaxf(fabsf(left),fabsf(right));
             float required=p>ceiling?ceiling/p:1;
             d->limiterGain=fminf(required,d->limiterGain+(1-d->limiterGain)*d->limiterRelease);

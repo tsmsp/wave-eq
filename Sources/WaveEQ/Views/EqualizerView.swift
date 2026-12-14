@@ -9,6 +9,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
     @AppStorage("waveeq.console.eqExpanded") private var eqExpanded = true
     @AppStorage("waveeq.console.limiterExpanded") private var limiterExpanded = true
+    @AppStorage("waveeq.console.boosterExpanded") private var boosterExpanded = true
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -32,6 +33,9 @@ struct EqualizerView: View {
                     }
                     StudioPanel(title: "Equalizer",expanded: $eqExpanded,
                                 enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                    StudioPanel(title: "Volume Booster",expanded: $boosterExpanded) {
+                        boosterCard
+                    }
                     StudioPanel(title: "Audio Limiter",expanded: $limiterExpanded,
                                 enabled: Binding(get: { model.limiter.enabled },set: { model.setLimiterEnabled($0) })) {
                         StudioLimiterPanel(store: model.meterStore,active: model.isActive,enabled: model.limiter.enabled,
@@ -115,6 +119,23 @@ struct EqualizerView: View {
         }.padding(10).background(StudioTheme.panel,in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(StudioTheme.edge))
     }
+    private var boosterCard: some View {
+        HStack(spacing: 12) {
+            StudioKnob(title: "Boost",value: Binding(get: { Double(model.boosterDB) },set: { model.setBoosterDB(Float($0)) }),
+                       range: 0...12,reset: 0,step: 0.5,format: { String(format: "%+.1f dB",$0) })
+                .frame(width: 105).disabled(!model.boosterAvailable)
+            VStack(alignment: .leading,spacing: 7) {
+                Text(model.boosterDB > 0 ? "BOOST ACTIVE" : "UNITY GAIN").font(.caption2.weight(.semibold))
+                    .tracking(0.8).foregroundStyle(model.boosterDB > 0 ? StudioTheme.blue : StudioTheme.muted)
+                Text(!model.isActive ? "Enable System Audio." : (!model.limiter.enabled ? "Enable Audio Limiter first." : (!model.boosterAvailable ? "Independent mixer routes active. Reset mixer, then restart System Audio to use boost." : "Amplification before the limiter. Start low; high gain can damage hearing.")))
+                    .font(.caption2).foregroundStyle(StudioTheme.muted)
+                    .fixedSize(horizontal: false,vertical: true)
+                Button("Reset to 0 dB") { model.setBoosterDB(0) }.buttonStyle(.borderless).font(.caption)
+                    .disabled(model.boosterDB == 0)
+            }
+            Spacer(minLength: 0)
+        }
+    }
     private var outputCard: some View {
         VStack(alignment: .leading,spacing: 4) {
             HStack(spacing: 8) {
@@ -137,7 +158,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.5.2").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.5.3").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {

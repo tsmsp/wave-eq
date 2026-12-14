@@ -19,3 +19,6 @@ Reprioritized the visual console before additional DSP work. No engine changes. 
 
 ## 0.5.1 Smart Gain
 Sample actual cascaded filter response at the route rate with conservative margin, cache per settings, show current output-rate headroom in the UI. Validate presets and steady sine against DSP; compare playback consistency on hardware. Booster and limiter still pending.
+
+## 0.5.3 Volume Booster
+Limiter-gated shared-route gain, 0 to +12 dB, smoothed, zero on topology change or stop. Independent routes cannot boost until final mix architecture is available. Expert EQ remains next. Physical validation pending.

@@ -9,6 +9,11 @@ final class SystemAudioEngine {
     private var balance: Float = 0
     private var spectrumEnabled = true
     private var limiter = LimiterSettings()
+    private(set) var boosterDB: Float = 0
+    var canBoost: Bool {
+        BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
+                                sharedOnly: routes.first?.key == "__global")
+    }
     private struct Signature: Equatable {
         let output: AudioObjectID
         let rate: Double
@@ -34,6 +39,8 @@ final class SystemAudioEngine {
         }
         do {
             try HAL.validateOutput(output)
+            // A topology change requires explicit re-enabling of amplification.
+            setBoosterDB(0)
             let sameOutput = signature?.output == output && signature?.rate == rate
             if !sameOutput { stop() }
             // Remove the old global tap before changing exclusions; never overlap taps.
@@ -70,7 +77,13 @@ final class SystemAudioEngine {
         balance = value
         for route in routes { route.setBalance(value) }
     }
+    func setBoosterDB(_ value: Float) {
+        boosterDB = BoosterPolicy.effectiveDB(value,limiterEnabled: limiter.enabled,routeCount: routes.count,
+                                             sharedOnly: routes.first?.key == "__global")
+        for route in routes { route.setBoosterDB(boosterDB) }
+    }
     func setLimiter(_ settings: LimiterSettings) {
+        if !settings.enabled { setBoosterDB(0) }
         limiter = settings
         for route in routes { route.setLimiter(settings) }
     }
@@ -87,5 +100,6 @@ final class SystemAudioEngine {
         for route in routes.reversed() { route.stop() }
         routes.removeAll()
         signature = nil
+        boosterDB = 0
     }
 }

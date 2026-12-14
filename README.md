@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.5.3 — Volume Booster
+
+- Independent 0 to +12 dB digital amplification after EQ and balance, before the limiter. Bounded 20 ms gain ramp; limiter remains required.
+- Starts at 0 dB, session-only; resets on route topology changes, system audio stop, or limiter bypass.
+- Shared route only until the engine has a common final mix. Independent mixer routes disable boost rather than amplify separately. Existing route-level limiter does not guarantee final-mix, speaker or hearing safety.
+- Studio Console knob, reset, availability message; offline tests added, macOS validation pending.
+
 ## 0.5.2 — Audio Limiter
 
 - Stereo-linked sample-peak limiter after EQ/balance, instantaneous attack and 80 ms exponential recovery, no lookahead buffering.
