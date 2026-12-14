@@ -4,8 +4,10 @@ import WaveEQCore
 
 struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
-    @State private var section = "Equalizer"
     @AppStorage("waveeq.eqMode.v1") private var mode = "Advanced"
+    @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
+    @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
+    @AppStorage("waveeq.console.eqExpanded") private var eqExpanded = true
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -14,36 +16,30 @@ struct EqualizerView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
-            VStack(spacing: 10) {
-                outputCard
-                masterCard
-                Picker("Section", selection: $section) {
-                    Text("Equalizer").tag("Equalizer")
-                    Text("Application Mixer").tag("Mixer")
-                }.pickerStyle(.segmented).labelsHidden()
-            }.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+            masterCard
+                .padding(.horizontal,10).padding(.bottom,8)
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if section == "Equalizer" {
-                        LiveAudioPanel(store: model.meterStore, active: model.isActive, enabled: Binding(get: { model.spectrumEnabled }, set: { model.setSpectrumEnabled($0) }))
-                        equalizerCard
-                    } else { mixerCard }
-                }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 12)
-            }
-            .frame(maxHeight: .infinity)
-            Divider()
-            HStack(spacing: 8) {
-                Circle().fill(model.hasError ? Color.orange : (model.isActive ? Color.green : Color.secondary)).frame(width: 7, height: 7)
-                Text(model.message).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .help(model.message)
-                Spacer()
-                Text("0.4.3").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
-            }.padding(.horizontal, 14).padding(.vertical, 8)
+                VStack(spacing: 6) {
+                    StudioPanel(title: "Application Mixer",expanded: $mixerExpanded) { mixerCard }
+                    StudioPanel(title: "Live Spectrum",expanded: $spectrumExpanded,
+                                enabled: Binding(get: { model.spectrumEnabled },set: { model.setSpectrumEnabled($0) })) {
+                        if model.spectrumEnabled {
+                            StudioSpectrum(store: model.meterStore,active: model.isActive)
+                        } else {
+                            Text("Spectrum analysis off").font(.caption).foregroundStyle(StudioTheme.muted)
+                        }
+                    }
+                    StudioPanel(title: "Equalizer",expanded: $eqExpanded,
+                                enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                }.padding(.horizontal,10).padding(.bottom,10)
+            }.frame(maxHeight: .infinity)
+            outputCard
+            status
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(StudioTheme.carbon)
+        .foregroundStyle(StudioTheme.platinum)
+        .tint(StudioTheme.blue)
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $showSave) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Save equalizer preset").font(.headline)
@@ -62,82 +58,97 @@ struct EqualizerView: View {
         }
     }
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "waveform").font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Color.accentColor).frame(width: 36, height: 36)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 4) {
-                Text("WaveEQ").font(.headline)
-                Label(model.outputName, systemImage: "speaker.wave.2").font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail).help(model.outputName)
+        HStack(spacing: 8) {
+            Image(systemName: "waveform").foregroundStyle(StudioTheme.blue).font(.title2)
+            VStack(alignment: .leading,spacing: 2) {
+                Text("WaveEQ").font(.system(size: 17,weight: .semibold)).tracking(1.0)
+                Text("STUDIO CONSOLE").font(.system(size: 9,weight: .medium)).tracking(1.6).foregroundStyle(StudioTheme.muted)
             }
             Spacer()
-            Toggle("System audio", isOn: Binding(get: { model.isActive }, set: { if $0 { model.start() } else { model.stop() } }))
+            Toggle("System audio",isOn: Binding(get: { model.isActive },set: { if $0 { model.start() } else { model.stop() } }))
                 .toggleStyle(.switch).controlSize(.small).fixedSize()
-        }.padding(14)
+        }.padding(.horizontal,12).padding(.vertical,10)
+    }
+    private var masterCard: some View {
+        VStack(spacing: 5) {
+            HStack {
+                Text("MASTER CONTROL").font(.system(size: 10,weight: .semibold)).tracking(1.3)
+                    .foregroundStyle(StudioTheme.muted)
+                Spacer()
+                Circle().fill(model.isActive ? StudioTheme.blue : StudioTheme.muted.opacity(0.35)).frame(width: 5,height: 5)
+                Text(model.isActive ? "ACTIVE" : "OFF").font(.caption2.monospacedDigit())
+                    .foregroundStyle(StudioTheme.muted)
+            }
+            HStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    StudioKnob(title: "Volume",value: Binding(get: { Double(model.master) },set: { model.setMaster(Float($0)) }),
+                               range: 0...1,reset: 1,step: 0.01,format: { "\(Int(($0*100).rounded()))%" })
+                    Button { model.toggleMasterMute() } label: {
+                        Label(model.master == 0 ? "Unmute" : "Mute",systemImage: model.master == 0 ? "speaker.slash.fill" : "speaker.wave.2")
+                            .font(.caption2)
+                    }.buttonStyle(.borderless)
+                }.frame(maxWidth: .infinity)
+                VStack(spacing: 4) {
+                    StudioKnob(title: "Balance",value: Binding(get: { Double(model.balance) },set: { model.setBalance(Float($0)) }),
+                               range: -1...1,reset: 0,step: 0.01,bipolar: true,
+                               format: { $0 == 0 ? "CENTER" : "\($0 < 0 ? "L" : "R") \(Int((abs($0)*100).rounded()))%" })
+                    HStack(spacing: 10) {
+                        Button("L") { model.setBalance(-1) }
+                        Button("Center") { model.setBalance(0) }
+                        Button("R") { model.setBalance(1) }
+                    }.buttonStyle(.borderless).font(.caption2)
+                }.frame(maxWidth: .infinity)
+                VStack(spacing: 4) {
+                    StudioKnob(title: "Preamp",value: Binding(get: { Double(model.settings.preamp) },set: { model.setPreamp(Float($0)) }),
+                               range: -12...12,reset: 0,step: 1,bipolar: true,
+                               format: { String(format: "%+.0f dB",$0) })
+                        .disabled(!model.settings.enabled)
+                    Text("EQ gain").font(.caption2).foregroundStyle(StudioTheme.muted)
+                }.frame(maxWidth: .infinity)
+            }
+        }.padding(10).background(StudioTheme.panel,in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(StudioTheme.edge))
     }
     private var outputCard: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading,spacing: 4) {
             HStack(spacing: 8) {
-                Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
-                Picker("Output device", selection: Binding(get: { model.selectedOutputUID }, set: { model.selectOutput($0) })) {
+                Image(systemName: "speaker.wave.2").foregroundStyle(StudioTheme.blue)
+                Text("OUTPUT").font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(StudioTheme.muted)
+                Picker("Output device",selection: Binding(get: { model.selectedOutputUID },set: { model.selectOutput($0) })) {
                     Text("System default — " + model.defaultOutputName).tag("")
-                    ForEach(model.outputDevices) { device in
-                        Text(device.name).tag(device.id)
-                    }
+                    ForEach(model.outputDevices) { device in Text(device.name).tag(device.id) }
                 }.labelsHidden().accessibilityLabel("Output device")
             }
             if let warning = model.outputWarning {
-                Text(warning).font(.caption2).foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                Text(warning).font(.caption2).foregroundStyle(StudioTheme.warning)
+                    .fixedSize(horizontal: false,vertical: true).textSelection(.enabled)
             }
-        }.padding(10).modifier(PanelStyle())
+        }.padding(9).background(StudioTheme.rail)
     }
-    private var masterCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Master volume").font(.headline)
-                Spacer()
-                Text("\(Int((model.master*100).rounded()))%").font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
-            }
-            HStack {
-                Button { model.toggleMasterMute() } label: {
-                    Image(systemName: model.master == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 24)
-                }.buttonStyle(.borderless).help(model.master == 0 ? "Unmute master" : "Mute master")
-                Slider(value: Binding(get: { Double(model.master) }, set: { model.setMaster(Float($0)) }), in: 0...1)
-                    .accessibilityLabel("Master volume")
-                Button("100%") { model.setMaster(1) }.buttonStyle(.borderless)
-            }
-            StereoBalanceControl(value: Binding(get: { Double(model.balance) }, set: { model.setBalance(Float($0)) }))
-            if !model.isActive {
-                Text("Controls are saved. Enable system audio to apply them.").font(.caption).foregroundStyle(.secondary)
-            }
-        }.padding(12).modifier(PanelStyle())
+    private var status: some View {
+        HStack(spacing: 6) {
+            Circle().fill(model.hasError ? StudioTheme.warning : (model.isActive ? StudioTheme.blue : StudioTheme.muted)).frame(width: 6,height: 6)
+            Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
+                .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
+            Spacer(minLength: 4)
+            Text("0.5.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+        }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading,spacing: 8) {
             HStack {
-                Text("Global equalizer").font(.headline)
-                Spacer()
-                Toggle("EQ enabled", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) })).toggleStyle(.switch)
-            }
-            HStack {
-                Picker("Mode", selection: $mode) {
+                Picker("Mode",selection: $mode) {
                     Text("Basic").tag("Basic")
                     Text("Advanced").tag("Advanced")
-                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 210)
-                Spacer()
+                }.pickerStyle(.segmented).labelsHidden()
                 Button("Reset") { model.selectPreset(.flat) }.buttonStyle(.borderless)
             }
             HStack {
-                Text("Preset").font(.subheadline).foregroundStyle(.secondary)
+                Text("PRESET").font(.caption2.weight(.medium)).foregroundStyle(StudioTheme.muted)
                 Picker("Preset", selection: Binding(get: { model.selectedPresetID }, set: { model.selectPresetID($0) })) {
                     if model.selectedPresetID == PresetSelection.custom { Text("Custom").tag(PresetSelection.custom) }
                     Section("Factory presets") {
-                        ForEach(EQPreset.allCases) { preset in
-                            Text(preset.rawValue).tag(PresetSelection.builtinID(preset))
-                        }
+                        ForEach(EQPreset.allCases) { preset in Text(preset.rawValue).tag(PresetSelection.builtinID(preset)) }
                     }
                     if !model.profiles.isEmpty {
                         Section("My presets") {
@@ -148,57 +159,57 @@ struct EqualizerView: View {
                 Button { presetName = ""; showSave = true } label: { Image(systemName: "plus") }.help("Save as preset")
                 Button { showDelete = true } label: { Image(systemName: "trash") }.help("Delete selected preset").disabled(model.selectedProfile == nil)
             }
-            BandGraph(gains: model.settings.gains).frame(height: 90)
-                .opacity(model.settings.enabled ? 1 : 0.4)
-                .accessibilityLabel("Equalizer band settings, not a live spectrum")
             if mode == "Basic" {
-                HStack(spacing: 20) {
+                HStack(spacing: 8) {
                     ForEach(ToneGroup.allCases) { group in
-                        Fader(title: group.rawValue, value: Binding(get: { Double(group.value(in: model.settings)) },
-                                    set: { model.setTone(group, value: Float($0)) }))
+                        StudioKnob(title: group.rawValue,value: Binding(get: { Double(group.value(in: model.settings)) },set: { model.setTone(group,value: Float($0)) }),
+                                   range: -12...12,reset: 0,step: 1,bipolar: true,
+                                   format: { String(format: "%+.0f dB",$0) })
                     }
                 }.disabled(!model.settings.enabled)
-                Text("Basic controls adjust groups of the ten existing frequency bands.").font(.caption).foregroundStyle(.secondary)
             } else {
+                BandGraph(gains: model.settings.gains).frame(height: 65)
+                    .opacity(model.settings.enabled ? 1 : 0.4)
+                    .accessibilityLabel("Equalizer band settings, not live spectrum")
                 HStack(spacing: 2) {
-                    ForEach(EQSettings.frequencies.indices, id: \.self) { index in
-                        Fader(title: frequencyLabel(index), value: Binding(get: { Double(model.settings.gains[index]) },
-                              set: { model.setGain(Float($0), index: index) }))
+                    ForEach(EQSettings.frequencies.indices,id: \.self) { index in
+                        VStack(spacing: 4) {
+                            Text(String(format: "%+.0f",model.settings.gains[index])).font(.caption2.monospacedDigit())
+                            StudioFader(label: frequencyLabel(index)+" gain",
+                                        value: Binding(get: { Double(model.settings.gains[index]) },set: { model.setGain(Float($0),index: index) }),
+                                        range: -12...12,step: 1,reset: 0,bipolar: true).frame(height: 94)
+                            Text(frequencyLabel(index)).font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+                        }.frame(maxWidth: .infinity)
                     }
                 }.disabled(!model.settings.enabled)
             }
-            Divider()
-            HStack {
-                Text("Preamp").font(.subheadline)
-                Slider(value: Binding(get: { Double(model.settings.preamp) }, set: { model.setPreamp(Float($0)) }), in: -12...12, step: 1)
-                    .accessibilityLabel("Preamp")
-                Text(String(format: "%+.0f dB", model.settings.preamp)).monospacedDigit().frame(width: 62)
-            }.disabled(!model.settings.enabled)
-            Text(String(format: "Automatic headroom: %.0f dB", model.settings.inputAttenuationDB)).font(.caption).foregroundStyle(.secondary)
-        }.padding(12).modifier(PanelStyle())
+            Text(String(format: "Automatic headroom: %.0f dB",model.settings.inputAttenuationDB))
+                .font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted)
+        }
     }
     private var mixerCard: some View {
         let visible = model.apps.filter { showInactive || $0.active || (model.volumes[$0.id] ?? 1) < 0.999 }
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading,spacing: 6) {
             HStack {
-                Text("Application mixer").font(.headline)
+                Toggle("Show inactive",isOn: $showInactive).toggleStyle(.checkbox).font(.caption2)
                 Spacer()
-                Button("Reset all") { model.resetMixer() }.buttonStyle(.borderless)
+                Button("Reset all") { model.resetMixer() }.buttonStyle(.borderless).font(.caption)
             }
-            Toggle("Show inactive audio processes", isOn: $showInactive).toggleStyle(.checkbox).font(.caption)
-            Text("Apps with custom volume use independent channels (up to eight). Others use the shared channel.").font(.caption2).foregroundStyle(.secondary)
             if visible.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "speaker.wave.2").font(.largeTitle).foregroundStyle(.secondary)
-                    Text("No active audio applications").font(.headline)
-                    Text("Play audio in Chrome, Music or another application.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }.frame(maxWidth: .infinity).padding(30)
+                Text("Play audio in an application to see its channel.").font(.caption)
+                    .foregroundStyle(StudioTheme.muted).frame(maxWidth: .infinity).padding(.vertical,14)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 5) {
+                        ForEach(visible) { app in
+                            StudioChannel(app: app,model: model,store: model.meterStore)
+                        }
+                    }.padding(.bottom,3)
+                }
             }
-            ForEach(visible) { app in
-                MixerRow(app: app, model: model)
-                ChannelMeterRow(store: model.meterStore, key: app.id, active: model.isActive)
-            }
-        }.padding(12).modifier(PanelStyle())
+            Text("Independent meters for custom-volume routes (up to eight). Other apps share the global channel.")
+                .font(.caption2).foregroundStyle(StudioTheme.muted)
+        }
     }
     private func frequencyLabel(_ index: Int) -> String {
         let f = EQSettings.frequencies[index]
@@ -206,50 +217,34 @@ struct EqualizerView: View {
     }
 }
 
-private struct PanelStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content.frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.08)))
-    }
-}
-
-private struct Fader: View {
-    let title: String
-    @Binding var value: Double
+private struct StudioChannel: View {
+    let app: AudioApplication
+    @ObservedObject var model: WaveEQModel
+    @ObservedObject var store: MeterStore
     var body: some View {
-        VStack(spacing: 6) {
-            Text(String(format: "%+.0f", value)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-            GeometryReader { geometry in
-                let height = max(1, geometry.size.height - 14)
-                let y = 7 + (12 - min(12,max(-12,value))) / 24 * height
-                ZStack(alignment: .top) {
-                    Capsule().fill(Color.secondary.opacity(0.17)).frame(width: 5)
-                        .padding(.vertical,7)
-                    Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 16, height: 1)
-                        .position(x: geometry.size.width/2, y: geometry.size.height/2)
-                    Capsule().fill(Color.accentColor).frame(width: 5, height: abs(y-geometry.size.height/2))
-                        .position(x: geometry.size.width/2, y: (y+geometry.size.height/2)/2)
-                    Circle().fill(Color.accentColor).frame(width: 14, height: 14)
-                        .position(x: geometry.size.width/2, y: y)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local).onChanged { drag in
-                        value = min(12,max(-12,(12 - (drag.location.y-7)/height*24).rounded()))
-                    })
-            }.frame(height: 104)
-            Text(title).font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
-        }.frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title + " gain")
-            .accessibilityValue(String(format: "%+.0f decibels", value))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: value = min(12,value+1)
-                case .decrement: value = max(-12,value-1)
-                @unknown default: break
-                }
+        let level = model.volumes[app.id] ?? 1
+        VStack(spacing: 4) {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 26,height: 26)
+            } else {
+                Image(systemName: "app").font(.title2).frame(width: 26,height: 26)
             }
+            Text(app.name).font(.caption2).lineLimit(1).help(app.name)
+            HStack(spacing: 3) {
+                StudioFader(label: app.name + " volume",
+                            value: Binding(get: { Double(model.volumes[app.id] ?? 1) },set: { model.setVolume(Float($0),for: app.id) }),
+                            range: 0...1,step: 0.01,reset: 1)
+                StudioVerticalMeter(meter: model.isActive ? store.channels[app.id] : nil)
+            }.frame(height: 94)
+            Button { model.setVolume(1,for: app.id) } label: { StudioDisplay(value: "\(Int((level*100).rounded()))%") }
+                .buttonStyle(.plain).help("Reset to 100%")
+            Button { model.toggleMute(app.id) } label: {
+                Image(systemName: level == 0 ? "speaker.slash.fill" : "speaker.wave.2")
+                    .foregroundStyle(level == 0 ? StudioTheme.blue : StudioTheme.muted)
+            }.buttonStyle(.borderless).help(level == 0 ? "Restore volume" : "Mute")
+        }.padding(6).frame(width: 70)
+            .background(StudioTheme.rail,in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(StudioTheme.edge))
     }
 }
 
@@ -274,37 +269,7 @@ private struct BandGraph: View {
                 let p = point(i)
                 context.fill(Path(ellipseIn: CGRect(x:p.x-3,y:p.y-3,width:6,height:6)), with: .color(.accentColor))
             }
-        }.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
+        }.background(StudioTheme.recess, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
-private struct MixerRow: View {
-    let app: AudioApplication
-    @ObservedObject var model: WaveEQModel
-    var body: some View {
-        let level = model.volumes[app.id] ?? 1
-        HStack(spacing: 12) {
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 32, height: 32)
-            } else {
-                Image(systemName: "app").font(.title2).frame(width: 32, height: 32)
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(app.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                    if app.active { Circle().fill(.green).frame(width: 6,height: 6).accessibilityLabel("Playing") }
-                    Spacer()
-                    Text("\(Int((level*100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Slider(value: Binding(get: { Double(model.volumes[app.id] ?? 1) }, set: { model.setVolume(Float($0), for: app.id) }), in: 0...1)
-                    .accessibilityLabel(app.name + " volume")
-            }
-            Button { model.toggleMute(app.id) } label: {
-                Image(systemName: level == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 22)
-            }.buttonStyle(.borderless).help(level == 0 ? "Restore previous volume" : "Mute")
-            Button { model.setVolume(1, for: app.id) } label: {
-                Image(systemName: "arrow.counterclockwise").frame(width: 18)
-            }.buttonStyle(.borderless).help("Reset volume to 100%")
-        }.padding(10).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-}

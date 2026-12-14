@@ -2,6 +2,14 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.5.0 — Studio Console
+
+- Graphite / mineral-blue hardware-inspired SwiftUI interface, reusable rotary knobs, faders, meters, digital displays and panels.
+- Persisted collapsible Mixer, Spectrum and EQ modules, replacing separate tabs. Output fixed at bottom.
+- Volume, balance, preamp and Basic EQ rotary controls; drag to adjust, click value to reset. Advanced EQ and application mixer use vertical faders.
+- All existing audio settings, preset controls and output routing remain connected to the original model. Preamp is not a volume booster. No fake Expert EQ, spatial audio or effects controls.
+- UI-only milestone; Smart Gain, Booster, Limiter, Expert EQ and effects remain pending. Physical and visual validation pending.
+
 ## 0.4.3 — Output device selection
 
 - Select a compatible connected output in the main window or menu bar. System default follows macOS; explicit selection changes WaveEQ's processed audio destination only, never the macOS default.

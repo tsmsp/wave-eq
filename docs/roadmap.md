@@ -13,3 +13,6 @@ Real post-DSP monitoring and stereo balance implemented; output device selection
 
 ## 0.4.3 output selector
 Implemented compatible output discovery and session-local selection, fallback to system default, main window and menu bar controls. macOS defaults remain untouched. Validate built-in speakers, Bluetooth/USB devices, hot-unplug, switching while playing, disabled state, simultaneous Chrome/Music. No hardware verification yet.
+
+## 0.5.0 Studio Console UI milestone
+Reprioritized the visual console before additional DSP work. No engine changes. Smart Gain, Booster, Limiter and Expert EQ remain pending. Verify window fit, all controls, panel collapse, preset persistence, mixer, spectrum and output on macOS.
