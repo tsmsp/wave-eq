@@ -11,6 +11,7 @@ final class SystemAudioEngine {
     private var limiter = LimiterSettings()
     private var stereo = StereoSettings()
     private var compressor = CompressorSettings()
+    private var exciter = ExciterSettings()
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
         BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
@@ -57,12 +58,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter))
             }
             signature = next
             applyCompressor()
@@ -79,6 +80,10 @@ final class SystemAudioEngine {
     }
     private func applyCompressor() {
         for route in routes { route.setCompressor(compressor,makeupAllowed: canBoost) }
+    }
+    func setExciter(_ settings: ExciterSettings) {
+        exciter = settings
+        for route in routes { route.setExciter(settings) }
     }
     func setCompressor(_ settings: CompressorSettings) {
         compressor = settings

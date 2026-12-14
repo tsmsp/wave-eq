@@ -13,6 +13,8 @@ void WaveEQDSPSetSpectrumEnabled(WaveEQDSP *dsp, int enabled);
 void WaveEQDSPSetBalance(WaveEQDSP *dsp, float balance);
 // Width 0...1.5; low-frequency crossfeed 0...0.35. Unity/zero bypass.
 void WaveEQDSPSetStereo(WaveEQDSP *dsp, float width, float crossfeed);
+// Single control writer. Mixes 0...1, drive 1...4. Air bypassed below 24 kHz.
+void WaveEQDSPSetExciter(WaveEQDSP *dsp,int enabled,float bass,float air,float drive);
 // Single control writer. Times in milliseconds; threshold and makeup in dB.
 void WaveEQDSPSetCompressor(WaveEQDSP *dsp,int enabled,float threshold,float ratio,float attack,float release,float makeup);
 float WaveEQDSPCompressorReductionDB(WaveEQDSP *dsp);

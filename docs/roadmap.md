@@ -31,3 +31,6 @@ Optional width, low-frequency crossfeed and mono check with parameter smoothing,
 
 ## 0.8.0 Dynamics Compressor
 Optional linked peak compression, hard knee, adjustable timing, gain reduction meter and conditional makeup. First Extra Effects milestone. Validate before other effects. No macOS verification yet.
+
+## 0.8.1 Audio Exciter
+Dynamics Compressor validated by user. Optional bass/air parallel harmonic synthesis, independent amounts, drive, headroom normalization and smoothing. No oversampling or true-peak guarantee. Validate harmonic generation, bypass, mute, persistence and regression on macOS. Next: device profiles and product usability review.

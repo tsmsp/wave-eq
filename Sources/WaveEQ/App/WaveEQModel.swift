@@ -15,6 +15,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var limiter = LimiterSettings()
     @Published private(set) var stereo = StereoSettings()
     @Published private(set) var compressor = CompressorSettings()
+    @Published private(set) var exciter = ExciterSettings()
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
@@ -66,6 +67,8 @@ final class WaveEQModel: ObservableObject {
         limiter = Self.load(LimiterSettings.self,key: "waveeq.limiter.v1") ?? LimiterSettings()
         stereo = Self.load(StereoSettings.self,key: "waveeq.stereo.v1") ?? StereoSettings()
         compressor = Self.load(CompressorSettings.self,key: "waveeq.compressor.v1") ?? CompressorSettings()
+        exciter = Self.load(ExciterSettings.self,key: "waveeq.exciter.v1") ?? ExciterSettings()
+        engine.setExciter(exciter)
         engine.setCompressor(compressor)
         engine.setStereo(stereo)
         engine.setLimiter(limiter)
@@ -247,6 +250,15 @@ final class WaveEQModel: ObservableObject {
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
     }
+    func updateExciter(_ next: ExciterSettings) {
+        exciter = next
+        engine.setExciter(next)
+        save(next,key: "waveeq.exciter.v1")
+    }
+    func setExciterEnabled(_ enabled: Bool) {
+        var next = exciter; next.enabled = enabled; updateExciter(next)
+    }
+    func resetExciter() { updateExciter(ExciterSettings(enabled: exciter.enabled)) }
     func updateCompressor(_ next: CompressorSettings) {
         compressor = next
         engine.setCompressor(next)

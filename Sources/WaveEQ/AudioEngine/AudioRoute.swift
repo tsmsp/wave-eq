@@ -19,7 +19,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -55,6 +55,7 @@ final class AudioRoute {
             setLimiter(limiter)
             setStereo(stereo)
             setCompressor(compressor,makeupAllowed: false)
+            setExciter(exciter)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -85,6 +86,9 @@ final class AudioRoute {
                 WaveEQDSPConfigure(dsp,$0.baseAddress!,safeVolume*cachedGain)
             }
         }
+    }
+    func setExciter(_ settings: ExciterSettings) {
+        if let dsp { WaveEQDSPSetExciter(dsp,settings.enabled ? 1 : 0,settings.bass,settings.air,settings.drive) }
     }
     func setCompressor(_ settings: CompressorSettings,makeupAllowed: Bool) {
         if let dsp {

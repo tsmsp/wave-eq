@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.8.1 — Audio Exciter
+
+- Optional parallel even-harmonic synthesis: Bass (nominal 40–180 Hz source), Air (1.8 kHz to min(5.5 kHz, 0.12 × sample rate) source), independent 0–100% amounts, drive 1–4×. Off by default. Air bypassed below 24 kHz.
+- Band-limited source, bounded asymmetric waveshaping, DC removal and harmonic low-pass filtering. No oversampling, so aliasing is reduced rather than eliminated.
+- Dry/wet headroom normalization, 20 ms parameter ramps, exact bypass at zero mix after ramp. Stereo channel independence. Applied after stereo enhancement and before balance, compressor, booster and limiter. No added buffer latency or routing changes.
+- Settings persisted separately; Studio Console controls, reset and offline tests added. macOS build/listening validation pending.
+
 ## 0.8.0 — Dynamics Compressor
 
 - Optional stereo-linked peak compressor, hard knee, threshold -60 to 0 dBFS, ratio 1:1–20:1, attack 1–100 ms, release 20–1000 ms, makeup 0–6 dB. Defaults off, -18 dBFS, 3:1, 10/150 ms, 0 dB makeup.

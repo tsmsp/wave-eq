@@ -9,6 +9,7 @@
 #define PI 3.14159265358979323846
 
 typedef struct { double b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
+typedef struct { float low, band1, band2, dc, output; } ExciterState;
 struct WaveEQDSP {
     double rate;
     _Atomic double config[50];
@@ -25,6 +26,11 @@ struct WaveEQDSP {
     float currentBalance, peakEnvelope, rmsPower;
     _Atomic float stereoWidth, stereoCrossfeed;
     float currentWidth, currentCrossfeed, lowSide, crossfeedAlpha, stereoStep;
+    _Atomic uint32_t exciterVersion;
+    _Atomic float exciterConfig[3];
+    float exciterTarget[3], exciterCurrent[3], exciterStep;
+    float exciterHP[2], exciterLP[2], exciterDC[2], exciterOutLP[2];
+    ExciterState exciterState[2][2]; // channel, band
     _Atomic uint32_t compressorVersion;
     _Atomic float compressorConfig[6];
     _Atomic float compressorReductionDB;
@@ -67,6 +73,21 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->stereoStep=1.5f/(float)(rate*.02);
     atomic_init(&d->published,-1);
     atomic_init(&d->spectrumEnabled,1);
+    atomic_init(&d->exciterVersion,0);
+    for(int i=0;i<3;i++){
+        float initial=i==2?2:0;
+        atomic_init(&d->exciterConfig[i],initial);
+        d->exciterTarget[i]=d->exciterCurrent[i]=initial;
+    }
+    d->exciterStep=1/(float)(rate*.02);
+    d->exciterHP[0]=1-expf(-2*PI*40/(float)rate);
+    d->exciterLP[0]=1-expf(-2*PI*180/(float)rate);
+    d->exciterDC[0]=1-expf(-2*PI*35/(float)rate);
+    d->exciterOutLP[0]=1-expf(-2*PI*800/(float)rate);
+    d->exciterHP[1]=1-expf(-2*PI*1800/(float)rate);
+    d->exciterLP[1]=1-expf(-2*PI*fmin(5500,rate*.12)/rate);
+    d->exciterDC[1]=1-expf(-2*PI*1800/(float)rate);
+    d->exciterOutLP[1]=1-expf(-2*PI*fmin(12000,rate*.4)/rate);
     atomic_init(&d->compressorVersion,0);
     atomic_init(&d->compressorReductionDB,0);
     const float defaults[6]={0,0.12589254f,-.6666667f,0,0,1};
@@ -141,6 +162,48 @@ void WaveEQDSPSetStereo(WaveEQDSP *d,float width,float crossfeed){
 }
 static float boundCompressor(float x,float low,float high,float fallback){
     return isfinite(x)?fmaxf(low,fminf(high,x)):fallback;
+}
+void WaveEQDSPSetExciter(WaveEQDSP *d,int enabled,float bass,float air,float drive){
+    if(!d) return;
+    float v[3]={enabled?boundCompressor(bass,0,1,.25f):0,
+                enabled&&d->rate>=24000?boundCompressor(air,0,1,.25f):0,
+                boundCompressor(drive,1,4,2)};
+    atomic_fetch_add(&d->exciterVersion,1);
+    for(int i=0;i<3;i++) atomic_store(&d->exciterConfig[i],v[i]);
+    atomic_fetch_add(&d->exciterVersion,1);
+}
+static void readExciter(WaveEQDSP *d){
+    uint32_t version=atomic_load(&d->exciterVersion);
+    if(version&1) return;
+    float v[3];
+    for(int i=0;i<3;i++) v[i]=atomic_load(&d->exciterConfig[i]);
+    if(version==atomic_load(&d->exciterVersion)) memcpy(d->exciterTarget,v,sizeof(v));
+}
+static float exciterPole(float state,float input,float alpha){
+    float next=state+alpha*(input-state);
+    return fabsf(next)<1e-20f?0:next;
+}
+static float excite(WaveEQDSP *d,float sample,int channel){
+    if(!isfinite(sample)) sample=0;
+    // Bounded source for a parallel, asymmetric even-harmonic generator.
+    float x=fmaxf(-1,fminf(1,sample)), added=0, budget=0;
+    for(int band=0;band<2;band++){
+        if(band==1 && d->rate<24000) continue;
+        ExciterState *s=&d->exciterState[channel][band];
+        s->low=exciterPole(s->low,x,d->exciterHP[band]);
+        s->band1=exciterPole(s->band1,x-s->low,d->exciterLP[band]);
+        s->band2=exciterPole(s->band2,s->band1,d->exciterLP[band]);
+        float u=s->band2*d->exciterCurrent[2], square=u*u;
+        float harmonic=square/(1+square);
+        s->dc=exciterPole(s->dc,harmonic,d->exciterDC[band]);
+        s->output=exciterPole(s->output,harmonic-s->dc,d->exciterOutLP[band]);
+        float amount=d->exciterCurrent[band]*(band==0?.25f:.20f);
+        added+=amount*s->output;
+        budget+=amount;
+    }
+    // Both the bounded harmonic residual and the dry signal reserve headroom.
+    // Exact dry path at zero mix, including signals above full scale before limiter.
+    return budget>0?(sample+added)/(1+budget):sample;
 }
 void WaveEQDSPSetCompressor(WaveEQDSP *d,int enabled,float threshold,float ratio,float attack,float release,float makeup){
     if(!d) return;
@@ -341,6 +404,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     }
     coefficients(d);
     readCompressor(d);
+    readExciter(d);
     float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
@@ -364,9 +428,14 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         d->currentBalance+=fmaxf(-step,fminf(step,bd));
         d->currentWidth+=fmaxf(-d->stereoStep,fminf(d->stereoStep,width-d->currentWidth));
         d->currentCrossfeed+=fmaxf(-d->stereoStep,fminf(d->stereoStep,crossfeed-d->currentCrossfeed));
+        for(int i=0;i<3;i++){
+            float ramp=d->exciterStep*(i==2?3:1);
+            float delta=d->exciterTarget[i]-d->exciterCurrent[i];
+            d->exciterCurrent[i]+=fmaxf(-ramp,fminf(ramp,delta));
+        }
         float left,right;
         if(co==1){
-            left=right=process(d,(l*.5f+r*.5f)*d->currentLevel,0);
+            left=right=excite(d,process(d,(l*.5f+r*.5f)*d->currentLevel,0),0);
         } else {
             left=process(d,l*d->currentLevel,0);
             right=process(d,r*d->currentLevel,1);
@@ -384,8 +453,13 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
                     right=(mid-widened)*normalizer;
                 }
             }
+            left=excite(d,left,0);right=excite(d,right,1);
             left*=1-fmaxf(0,d->currentBalance);
             right*=1+fminf(0,d->currentBalance);
+        }
+        if(d->currentLevel==0){
+            memset(d->exciterState,0,sizeof(d->exciterState));
+            left=right=0;
         }
         // Stereo-linked peak compressor. Hard knee, time-smoothed gain,
         // with a 20 ms wet/dry ramp for bypass. Makeup is before the limiter.

@@ -12,6 +12,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.boosterExpanded") private var boosterExpanded = true
     @AppStorage("waveeq.console.stereoExpanded") private var stereoExpanded = true
     @AppStorage("waveeq.console.compressorExpanded") private var compressorExpanded = true
+    @AppStorage("waveeq.console.exciterExpanded") private var exciterExpanded = false
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -38,6 +39,10 @@ struct EqualizerView: View {
                     StudioPanel(title: "Stereo Enhancement",expanded: $stereoExpanded,
                                 enabled: Binding(get: { model.stereo.enabled },set: { model.setStereoEnabled($0) })) {
                         StudioStereoPanel(model: model)
+                    }
+                    StudioPanel(title: "Audio Exciter",expanded: $exciterExpanded,
+                                enabled: Binding(get: { model.exciter.enabled },set: { model.setExciterEnabled($0) })) {
+                        StudioExciterPanel(model: model)
                     }
                     StudioPanel(title: "Dynamics Compressor",expanded: $compressorExpanded,
                                 enabled: Binding(get: { model.compressor.enabled },set: { model.setCompressorEnabled($0) })) {
@@ -168,7 +173,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.8.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.8.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
