@@ -16,6 +16,7 @@ struct EqualizerView: View {
             header
             Divider()
             VStack(spacing: 10) {
+                outputCard
                 masterCard
                 Picker("Section", selection: $section) {
                     Text("Equalizer").tag("Equalizer")
@@ -39,7 +40,7 @@ struct EqualizerView: View {
                     .textSelection(.enabled)
                     .help(model.message)
                 Spacer()
-                Text("0.4.2").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+                Text("0.4.3").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
             }.padding(.horizontal, 14).padding(.vertical, 8)
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -74,6 +75,24 @@ struct EqualizerView: View {
             Toggle("System audio", isOn: Binding(get: { model.isActive }, set: { if $0 { model.start() } else { model.stop() } }))
                 .toggleStyle(.switch).controlSize(.small).fixedSize()
         }.padding(14)
+    }
+    private var outputCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
+                Picker("Output device", selection: Binding(get: { model.selectedOutputUID }, set: { model.selectOutput($0) })) {
+                    Text("System default — " + model.defaultOutputName).tag("")
+                    ForEach(model.outputDevices) { device in
+                        Text(device.name).tag(device.id)
+                    }
+                }.labelsHidden().accessibilityLabel("Output device")
+            }
+            if let warning = model.outputWarning {
+                Text(warning).font(.caption2).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }.padding(10).modifier(PanelStyle())
     }
     private var masterCard: some View {
         VStack(alignment: .leading, spacing: 10) {

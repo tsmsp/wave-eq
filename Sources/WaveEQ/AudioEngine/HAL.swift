@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import AppKit
+import WaveEQCore
 
 enum AudioFailure: LocalizedError {
     case status(String, OSStatus)
@@ -51,6 +52,28 @@ enum HAL {
         let id = try read(system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
         guard id != 0 else { throw AudioFailure.unsupported("No default audio output.") }
         return id
+    }
+    // Exclude aggregate/virtual devices, including WaveEQ's private routes.
+    // Only advertise currently alive outputs with a supported stream format.
+    static func outputDevices() throws -> [OutputDevice] {
+        let devices = try ids(system, kAudioHardwarePropertyDevices)
+        var result: [OutputDevice] = []
+        var seen = Set<String>()
+        for device in devices {
+            guard let alive = try? read(device, kAudioDevicePropertyDeviceIsAlive, UInt32(0)), alive != 0,
+                  let transport = try? read(device, kAudioDevicePropertyTransportType, UInt32(0)),
+                  transport != kAudioDeviceTransportTypeAggregate,
+                  transport != kAudioDeviceTransportTypeVirtual,
+                  (try? validateOutput(device)) != nil,
+                  let uid = try? string(device, kAudioDevicePropertyDeviceUID), !uid.isEmpty,
+                  let name = try? string(device, kAudioObjectPropertyName), !name.isEmpty,
+                  seen.insert(uid).inserted else { continue }
+            result.append(OutputDevice(id: uid, objectID: device, name: name))
+        }
+        return result.sorted {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
     }
     static func rate(_ device: AudioObjectID) throws -> Double {
         try read(device, kAudioDevicePropertyNominalSampleRate, Float64(0))

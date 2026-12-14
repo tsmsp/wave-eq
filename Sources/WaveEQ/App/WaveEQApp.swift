@@ -30,6 +30,16 @@ struct MenuControls: View {
         Button(model.isActive ? "Disable System Audio" : "Enable System Audio") {
             if model.isActive { model.stop() } else { model.start() }
         }
+        Menu("Output Device") {
+            Button((model.selectedOutputUID.isEmpty ? "✓ " : "") + "System default — " + model.defaultOutputName) {
+                model.selectOutput("")
+            }
+            ForEach(model.outputDevices) { device in
+                Button((model.selectedOutputUID == device.id ? "✓ " : "") + device.name) {
+                    model.selectOutput(device.id)
+                }
+            }
+        }
         Toggle("Equalizer Enabled", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
         Button(model.master == 0 ? "Unmute Master" : "Mute Master") { model.toggleMasterMute() }
         Divider()

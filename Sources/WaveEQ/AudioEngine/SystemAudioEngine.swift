@@ -14,8 +14,7 @@ final class SystemAudioEngine {
         let own: [AudioObjectID]
         let selected: [String: [AudioObjectID]]
     }
-    func reconcile(apps: [AudioApplication], settings: EQSettings, volumes: [String: Float], master: Float) throws {
-        let output = try HAL.output()
+    func reconcile(apps: [AudioApplication], settings: EQSettings, volumes: [String: Float], master: Float, output: AudioObjectID) throws {
         let rate = try HAL.rate(output)
         let own = try HAL.ownObjects().sorted()
         let previous = signature?.selected ?? [:]

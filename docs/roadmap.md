@@ -10,3 +10,6 @@ No live spectrum, parametric EQ, hardware selector, true peak limiter or volume 
 
 ## 0.4.0 first increment
 Real post-DSP monitoring and stereo balance implemented; output device selection, gain compensation and limiter pending. Validate FFT with known tones, L/R balance, silence, mixer, CPU and routing regression on macOS. Overview is a max-of-routes envelope; individual meters only on dedicated routes. No final mix limiter claim.
+
+## 0.4.3 output selector
+Implemented compatible output discovery and session-local selection, fallback to system default, main window and menu bar controls. macOS defaults remain untouched. Validate built-in speakers, Bluetooth/USB devices, hot-unplug, switching while playing, disabled state, simultaneous Chrome/Music. No hardware verification yet.

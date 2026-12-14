@@ -16,6 +16,10 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var selectedPresetID = PresetSelection.custom
     @Published private(set) var isActive = false
     @Published private(set) var outputName = "Default output"
+    @Published private(set) var outputDevices: [OutputDevice] = []
+    @Published private(set) var selectedOutputUID = ""
+    @Published private(set) var defaultOutputName = "Default output"
+    @Published private(set) var outputWarning: String?
     @Published private(set) var message = "Enable system audio to begin."
     @Published private(set) var hasError = false
     private let engine = SystemAudioEngine()
@@ -70,10 +74,40 @@ final class WaveEQModel: ObservableObject {
         do {
             let next = try HAL.processes()
             if apps != next { apps = next }
-            let device = try HAL.output()
-            let name = (try? HAL.string(device, kAudioObjectPropertyName)) ?? "Default output"
+            // An inventory error must not itself interrupt an existing route.
+            if let devices = try? HAL.outputDevices() {
+                if outputDevices != devices { outputDevices = devices }
+                let available = OutputSelection.availableUID(selectedOutputUID, devices: devices)
+                if available != selectedOutputUID {
+                    selectedOutputUID = available
+                    outputWarning = "Selected output unavailable. Following system output."
+                }
+            }
+            let defaultDevice = try? HAL.output()
+            if let defaultDevice {
+                let name = (try? HAL.string(defaultDevice, kAudioObjectPropertyName)) ?? "Default output"
+                if defaultOutputName != name { defaultOutputName = name }
+            }
+            let selected = OutputSelection.resolve(uid: selectedOutputUID, devices: outputDevices)
+            guard let device = selected?.objectID ?? defaultDevice else {
+                throw AudioFailure.unsupported("No audio output available.")
+            }
+            let name = selected?.name ?? defaultOutputName
             if outputName != name { outputName = name }
-            if isActive { try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master) }
+            if isActive {
+                do {
+                    try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: device)
+                } catch {
+                    // Only try the fallback once; do not silently keep retrying a failing device.
+                    guard selected != nil, let fallback = defaultDevice, fallback != device else { throw error }
+                    engine.stop()
+                    selectedOutputUID = ""
+                    outputName = defaultOutputName
+                    outputWarning = "Selected output failed. Using system output: " + error.localizedDescription
+                    NSLog("[WaveEQ] %@", outputWarning ?? "")
+                    try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: fallback)
+                }
+            }
         } catch {
             engine.stop()
             isActive = false
@@ -82,6 +116,17 @@ final class WaveEQModel: ObservableObject {
             message = error.localizedDescription
             NSLog("[WaveEQ] Audio stopped: %@", message)
         }
+    }
+    func selectOutput(_ uid: String) {
+        guard uid != selectedOutputUID else { return }
+        guard uid.isEmpty || OutputSelection.resolve(uid: uid, devices: outputDevices) != nil else {
+            outputWarning = "Selected output is no longer available."
+            return
+        }
+        selectedOutputUID = uid
+        outputWarning = nil
+        if !isActive { hasError = false; message = "Enable system audio to begin." }
+        refresh()
     }
     func start() {
         guard !isActive else { return }
