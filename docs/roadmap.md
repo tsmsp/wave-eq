@@ -61,3 +61,6 @@ Loudness validated by user. Independent 0–6 dB tonal controls, 90 Hz shelf, 30
 
 ## Studio Console visual refresh (0.9.7 build 25)
 Feature freeze after validated Bass Enhancer and Voice Clarity. Resizable desktop workspace, category sidebar, permanent master rail, output envelope meter and refreshed physical controls. No multiband or DSP changes. Visual and macOS build QA pending.
+
+## Spectrum visual refresh (0.9.7 build 26)
+Preserve the industrial Console design system. Bars, Curve, Retro LED and six-second Waterfall render the existing 16 measured logarithmic bands. Peak hold and selected mode persisted; history is bounded and ephemeral, sampled only by a visible active view. No audio processing changes; no raw samples stored. macOS and live audio QA pending.
