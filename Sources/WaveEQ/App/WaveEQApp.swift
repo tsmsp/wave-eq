@@ -14,6 +14,9 @@ struct WaveEQApp: App {
         .defaultSize(width: 1280, height: 820)
         .windowResizability(.automatic)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About WaveEQ") { WaveEQBrand.showAbout() }
+            }
             CommandMenu("Audio") {
                 Button("Toggle System Audio") { if model.isActive { model.stop() } else { model.start() } }
                     .keyboardShortcut("e",modifiers: [.command,.option])
@@ -26,9 +29,12 @@ struct WaveEQApp: App {
         Settings {
             WaveEQPreferencesView(model: model,preferences: preferences)
         }
-        MenuBarExtra("WaveEQ", systemImage: "waveform") {
+        MenuBarExtra {
             MenuControls(model: model)
                 .onAppear { preferences.applyDockPolicy() }
+        } label: {
+            Image(nsImage: WaveEQBrand.menuImage)
+                .accessibilityLabel("WaveEQ")
         }
     }
 }
@@ -69,6 +75,7 @@ struct MenuControls: View {
         Toggle("FX Bypass",isOn: Binding(get: { model.effectsBypassed },set: { model.setEffectsBypassed($0) }))
         Divider()
         SettingsLink { Text("Settings…") }
+        Button("About WaveEQ") { WaveEQBrand.showAbout() }
         Button("Quit WaveEQ") { model.stop(); NSApp.terminate(nil) }
     }
 }

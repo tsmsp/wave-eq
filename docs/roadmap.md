@@ -70,3 +70,6 @@ Full Studio, Compact and Mini Player share one model and one native window. Layo
 
 ## Native preferences (0.9.7 build 28)
 Adaptive layouts validated by user. Native Settings scene with General, Audio, Appearance and Shortcuts; actual SMAppService login-item status with approval/error handling, optional Dock visibility, per-layout frame preference, spectrum preferences and focused-app keyboard commands. No implicit audio startup or DSP changes. Install in Applications before registering login item. macOS compile, login approval, Dock visibility and live audio QA pending. Global shortcuts, update delivery, sleep/wake hardening and release signing remain separate.
+
+## Branding (0.9.7 build 29)
+Native preferences validated by user. Original vector-generated graphite and amber app icon, monochrome template menu bar mark, native About panel with live bundle version/build and local privacy statement. Build generates all standard iconset sizes and bundles ICNS and menu image before local signing. No external art dependencies or DSP changes. Visual and packaging QA pending.
