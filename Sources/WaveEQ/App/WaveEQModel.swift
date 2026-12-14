@@ -21,6 +21,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
+    @Published private(set) var preferredSoundPresetID = SoundPresetSelection.custom
     @Published private(set) var soundPresets: [SoundPreset] = []
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
@@ -54,6 +55,7 @@ final class WaveEQModel: ObservableObject {
             settings = Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat)
             if settings.expertBands == nil { settings = EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat) }
         }
+        preferredSoundPresetID = defaults.string(forKey: "waveeq.soundPresetSelection.v1") ?? SoundPresetSelection.custom
         soundPresets = (Self.load([SoundPreset].self, key: "waveeq.soundPresets.v1") ?? []).filter { $0.snapshot.valid && !SoundPreset.cleanName($0.name).isEmpty }
         profiles = Self.load([PresetProfile].self, key: "waveeq.profiles.v1") ?? []
         volumes = (Self.load([String: Float].self, key: "waveeq.volumes.v1") ?? [:]).filter {
@@ -353,7 +355,23 @@ final class WaveEQModel: ObservableObject {
         s.stereo = stereo; s.compressor = compressor; s.exciter = exciter; s.space = space; s.echo = echo
         return s
     }
-    func applySound(_ s: SoundSnapshot) {
+    var selectedSoundPresetID: String {
+        SoundPresetSelection.resolve(preferredSoundPresetID,current: soundSnapshot(),presets: soundPresets)
+    }
+    func selectSoundPreset(_ id: String) {
+        if id == SoundPresetSelection.defaultID {
+            applySound(SoundSnapshot(),selection: id)
+        } else if let p = EQPreset.allCases.first(where: { SoundPresetSelection.factoryID($0) == id }) {
+            applySound(SoundPresetSelection.factorySnapshot(p),selection: id)
+        } else if let p = soundPresets.first(where: { SoundPresetSelection.userID($0) == id }) {
+            applySound(p.snapshot,selection: id)
+        }
+    }
+    private func rememberSoundSelection(_ id: String) {
+        preferredSoundPresetID = id
+        defaults.set(id,forKey: "waveeq.soundPresetSelection.v1")
+    }
+    func applySound(_ s: SoundSnapshot, selection: String = SoundPresetSelection.custom) {
         guard s.valid else { return }
         engine.setBoosterDB(0)
         eqMode = s.mode
@@ -370,13 +388,15 @@ final class WaveEQModel: ObservableObject {
         updateSpace(s.space)
         updateEcho(s.echo)
         update(eqMode == "Expert" ? s.expert : s.graphic, selection: PresetSelection.custom)
+        rememberSoundSelection(selection)
         syncBooster()
     }
-    func addSoundPreset(_ preset: SoundPreset) {
+    func addSoundPreset(_ preset: SoundPreset, select: Bool = false) {
         guard preset.snapshot.valid, !SoundPreset.cleanName(preset.name).isEmpty,
               !soundPresets.contains(where: { $0.id == preset.id }) else { return }
         soundPresets.append(preset)
         saveSoundPresets()
+        if select { rememberSoundSelection(SoundPresetSelection.userID(preset)) }
     }
     func editSoundPreset(_ id: UUID, name: String? = nil, capture: Bool = false, favorite: Bool? = nil) {
         guard let i = soundPresets.firstIndex(where: { $0.id == id }) else { return }
@@ -385,12 +405,16 @@ final class WaveEQModel: ObservableObject {
             guard !clean.isEmpty else { return }
             soundPresets[i].name = clean
         }
-        if capture { soundPresets[i].snapshot = soundSnapshot() }
+        if capture {
+            soundPresets[i].snapshot = soundSnapshot()
+            rememberSoundSelection(SoundPresetSelection.userID(soundPresets[i]))
+        }
         if let favorite { soundPresets[i].favorite = favorite }
         saveSoundPresets()
     }
     func deleteSoundPreset(_ id: UUID) {
         soundPresets.removeAll { $0.id == id }
+        if preferredSoundPresetID == "user:" + id.uuidString { rememberSoundSelection(SoundPresetSelection.custom) }
         saveSoundPresets()
     }
     private func saveSoundPresets() { save(soundPresets,key: "waveeq.soundPresets.v1") }

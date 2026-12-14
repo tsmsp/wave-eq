@@ -14,16 +14,24 @@ struct StudioSoundPresetsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Menu("Factory presets") {
-                    Button("Default") { model.applySound(SoundSnapshot()) }
-                    ForEach(EQPreset.allCases) { preset in
-                        Button(preset.rawValue) {
-                            var s = SoundSnapshot()
-                            s.graphic = EQSettings(gains: preset.gains)
-                            model.applySound(s)
+                Picker("Sound preset",selection: Binding(get: { model.selectedSoundPresetID },set: { model.selectSoundPreset($0) })) {
+                    if model.selectedSoundPresetID == SoundPresetSelection.custom {
+                        Text("Custom").tag(SoundPresetSelection.custom)
+                    }
+                    Section("Factory presets") {
+                        Text("Default").tag(SoundPresetSelection.defaultID)
+                        ForEach(EQPreset.allCases) { preset in
+                            Text(preset.rawValue).tag(SoundPresetSelection.factoryID(preset))
                         }
                     }
-                }
+                    if !model.soundPresets.isEmpty {
+                        Section("My presets") {
+                            ForEach(model.soundPresets) { preset in
+                                Text(preset.name).tag(SoundPresetSelection.userID(preset))
+                            }
+                        }
+                    }
+                }.labelsHidden().frame(maxWidth: .infinity)
                 Spacer()
                 Button("Import") { importPreset() }
                 Button("Save current") { name = ""; renameID = nil; editing = true }
@@ -39,7 +47,8 @@ struct StudioSoundPresetsPanel: View {
                     }.buttonStyle(.borderless).help("Toggle favorite")
                     Text(preset.name).lineLimit(1)
                     Spacer()
-                    Button("Apply") { model.applySound(preset.snapshot) }
+                    Button(model.selectedSoundPresetID == SoundPresetSelection.userID(preset) ? "Active" : "Apply") { model.selectSoundPreset(SoundPresetSelection.userID(preset)) }
+                        .disabled(model.selectedSoundPresetID == SoundPresetSelection.userID(preset))
                     Menu {
                         Button("Update from current") { model.editSoundPreset(preset.id,capture: true) }
                         Button("Rename") { name = preset.name; renameID = preset.id; editing = true }
@@ -61,7 +70,7 @@ struct StudioSoundPresetsPanel: View {
                     Button("Cancel") { editing = false }.keyboardShortcut(.cancelAction)
                     Button("Save") {
                         if let id = renameID { model.editSoundPreset(id,name: name) }
-                        else { model.addSoundPreset(SoundPreset(name: SoundPreset.cleanName(name),snapshot: model.soundSnapshot())) }
+                        else { model.addSoundPreset(SoundPreset(name: SoundPreset.cleanName(name),snapshot: model.soundSnapshot()),select: true) }
                         editing = false
                     }.keyboardShortcut(.defaultAction).disabled(SoundPreset.cleanName(name).isEmpty)
                 }

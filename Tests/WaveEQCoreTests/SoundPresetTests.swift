@@ -15,6 +15,18 @@ final class SoundPresetTests: XCTestCase {
         XCTAssertEqual(imported.name,p.name)
         XCTAssertNotEqual(imported.id,p.id)
     }
+    func testSelectionTracksActualSound() {
+        let id = SoundPresetSelection.factoryID(.rock)
+        var current = SoundPresetSelection.factorySnapshot(.rock)
+        XCTAssertEqual(SoundPresetSelection.resolve(id,current: current,presets: []),id)
+        current.echo.enabled = true
+        XCTAssertEqual(SoundPresetSelection.resolve(id,current: current,presets: []),SoundPresetSelection.custom)
+        var p = SoundPreset(name: "Saved",snapshot: current)
+        let userID = SoundPresetSelection.userID(p)
+        p.name = "Renamed"
+        XCTAssertEqual(SoundPresetSelection.resolve(userID,current: current,presets: [p]),userID)
+        XCTAssertEqual(SoundPresetSelection.resolve(userID,current: current,presets: []),SoundPresetSelection.custom)
+    }
     func testDuplicate() {
         let p = SoundPreset(name: "Original",snapshot: SoundSnapshot(),favorite: true)
         let copy = p.duplicate(name: "Copy")

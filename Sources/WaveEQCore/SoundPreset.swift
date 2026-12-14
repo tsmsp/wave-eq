@@ -51,3 +51,21 @@ public enum SoundPresetFile {
         return SoundPreset(name: name, snapshot: envelope.preset.snapshot)
     }
 }
+
+public enum SoundPresetSelection {
+    public static let custom = "custom"
+    public static let defaultID = "factory:default"
+    public static func factoryID(_ preset: EQPreset) -> String { "factory:" + preset.rawValue }
+    public static func userID(_ preset: SoundPreset) -> String { "user:" + preset.id.uuidString }
+    public static func factorySnapshot(_ preset: EQPreset) -> SoundSnapshot {
+        var s = SoundSnapshot()
+        s.graphic = EQSettings(gains: preset.gains)
+        return s
+    }
+    public static func resolve(_ id: String, current: SoundSnapshot, presets: [SoundPreset]) -> String {
+        if id == defaultID && current == SoundSnapshot() { return id }
+        if let p = EQPreset.allCases.first(where: { factoryID($0) == id }), current == factorySnapshot(p) { return id }
+        if presets.contains(where: { userID($0) == id && $0.snapshot == current }) { return id }
+        return custom
+    }
+}
