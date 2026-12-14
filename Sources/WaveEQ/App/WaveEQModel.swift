@@ -80,6 +80,7 @@ final class WaveEQModel: ObservableObject {
             meterStore.update([:])
             hasError = true
             message = error.localizedDescription
+            NSLog("[WaveEQ] Audio stopped: %@", message)
         }
     }
     func start() {

@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.4.2 — Activation regression mitigation
+
+- Restore shared-first routing. Allocate separate routes only for custom volumes, then retain them while the process exists.
+- Idle routes do not trigger the no-progress watchdog; active routes and all layout faults still fail open.
+- Route-specific Core Audio errors in the footer and system log. No audio samples logged.
+- Physical validation pending. Use Mixer Reset all while disabled to start with only the shared route.
+
 ## 0.4.1 — Balance, spectrum and mixer stability
 
 - Balance has a visible center mark, clickable center reset and a ±6% center detent.

@@ -24,7 +24,11 @@ final class SystemAudioEngine {
                                              previous: previous, volumes: volumes, own: Set(own))
         let next = Signature(output: output, rate: rate, own: own, selected: selected)
         if next == signature {
-            for route in routes { try route.checkHealth() }
+            let active = Set(apps.filter { $0.active }.map(\.id))
+            let globalExpected = !active.subtracting(Set(selected.keys)).isEmpty
+            for route in routes {
+                try route.checkHealth(expectingAudio: route.key == "__global" ? globalExpected : active.contains(route.key))
+            }
             apply(settings, volumes: volumes, master: master)
             return
         }
@@ -39,15 +43,17 @@ final class SystemAudioEngine {
             for route in routes.reversed() where !keptKeys.contains(route.key) { route.stop() }
             routes = kept
             let excluded = Array(Set(own + selected.values.flatMap { $0 })).sorted()
+            NSLog("[WaveEQ] Routing output=%u dedicated=%d retained=%d", output, selected.count, kept.count)
+            // Start the shared channel first, as in the previously validated engine.
+            let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
+            routes.append(try AudioRoute(key: "__global", description: global, output: output,
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
                                              balance: balance, spectrumEnabled: spectrumEnabled))
             }
-            let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
-            routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled))
             signature = next
             apply(settings, volumes: volumes, master: master)
         } catch {

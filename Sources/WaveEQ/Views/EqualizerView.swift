@@ -35,9 +35,11 @@ struct EqualizerView: View {
             HStack(spacing: 8) {
                 Circle().fill(model.hasError ? Color.orange : (model.isActive ? Color.green : Color.secondary)).frame(width: 7, height: 7)
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .help(model.message)
                 Spacer()
-                Text("0.4.1").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+                Text("0.4.2").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
             }.padding(.horizontal, 14).padding(.vertical, 8)
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -165,7 +167,7 @@ struct EqualizerView: View {
                 Button("Reset all") { model.resetMixer() }.buttonStyle(.borderless)
             }
             Toggle("Show inactive audio processes", isOn: $showInactive).toggleStyle(.checkbox).font(.caption)
-            Text("Up to eight independent channels. Other apps use the shared channel; custom volumes take priority.").font(.caption2).foregroundStyle(.secondary)
+            Text("Apps with custom volume use independent channels (up to eight). Others use the shared channel.").font(.caption2).foregroundStyle(.secondary)
             if visible.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "speaker.wave.2").font(.largeTitle).foregroundStyle(.secondary)

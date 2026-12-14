@@ -51,7 +51,7 @@ final class AudioRoute {
             started = true
         } catch {
             stop()
-            throw error
+            throw AudioFailure.unsupported("Route \(key): \(error.localizedDescription)")
         }
     }
     func configure(_ settings: EQSettings, volume: Float) {
@@ -77,15 +77,15 @@ final class AudioRoute {
         }
         return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands) : nil
     }
-    func checkHealth() throws {
+    func checkHealth(expectingAudio: Bool) throws {
         guard let dsp else { return }
-        if WaveEQDSPFault(dsp) != 0 { throw AudioFailure.unsupported("Unexpected audio buffer layout. Processing stopped to restore original audio.") }
+        if WaveEQDSPFault(dsp) != 0 { throw AudioFailure.unsupported("Route \(key): unexpected audio buffer layout. Processing stopped to restore original audio.") }
         let frames = WaveEQDSPFrames(dsp)
-        if frames != lastFrames {
+        if frames != lastFrames || !expectingAudio {
             lastFrames = frames
             lastProgress = ProcessInfo.processInfo.systemUptime
         } else if ProcessInfo.processInfo.systemUptime - lastProgress > 4 {
-            throw AudioFailure.unsupported("No audio callback received. Check System Audio Recording permission and output device.")
+            throw AudioFailure.unsupported("Route \(key): no audio callback while playback is active. Check System Audio Recording permission and output device.")
         }
     }
     func stop() {

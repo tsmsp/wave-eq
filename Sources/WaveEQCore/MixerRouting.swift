@@ -4,7 +4,7 @@ public enum MixerRouting {
     public static func selected(candidates: [String: [UInt32]], active: Set<String>,
                                 previous: [String: [UInt32]], volumes: [String: Float],
                                 own: Set<UInt32>, limit: Int = 8) -> [String: [UInt32]] {
-        let eligible = candidates.keys.filter { active.contains($0) || previous[$0] != nil || (volumes[$0] ?? 1) < 0.999 }
+        let eligible = candidates.keys.filter { previous[$0] != nil || (volumes[$0] ?? 1) < 0.999 }
         let ordered = eligible.sorted {
             let a = (volumes[$0] ?? 1) < 0.999, b = (volumes[$1] ?? 1) < 0.999
             if a != b { return a && !b }
