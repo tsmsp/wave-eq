@@ -8,6 +8,7 @@ final class SystemAudioEngine {
     private var signature: Signature?
     private var balance: Float = 0
     private var spectrumEnabled = true
+    private var limiter = LimiterSettings()
     private struct Signature: Equatable {
         let output: AudioObjectID
         let rate: Double
@@ -46,12 +47,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter))
             }
             signature = next
             apply(settings, volumes: volumes, master: master)
@@ -68,6 +69,10 @@ final class SystemAudioEngine {
     func setBalance(_ value: Float) {
         balance = value
         for route in routes { route.setBalance(value) }
+    }
+    func setLimiter(_ settings: LimiterSettings) {
+        limiter = settings
+        for route in routes { route.setLimiter(settings) }
     }
     func setSpectrumEnabled(_ enabled: Bool) {
         spectrumEnabled = enabled

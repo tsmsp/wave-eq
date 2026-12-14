@@ -11,6 +11,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var master: Float = 1
     @Published private(set) var balance: Float = 0
     @Published private(set) var spectrumEnabled = true
+    @Published private(set) var limiter = LimiterSettings()
     let meterStore = MeterStore()
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
@@ -50,6 +51,8 @@ final class WaveEQModel: ObservableObject {
             balance = StereoBalance.centered(saved)
         }
         spectrumEnabled = defaults.object(forKey: "waveeq.spectrumEnabled.v1") as? Bool ?? true
+        limiter = Self.load(LimiterSettings.self,key: "waveeq.limiter.v1") ?? LimiterSettings()
+        engine.setLimiter(limiter)
         engine.setSpectrumEnabled(spectrumEnabled)
         engine.setBalance(balance)
         selectedPresetID = PresetSelection.resolve(defaults.string(forKey: "waveeq.selectedPreset.v1"), settings: settings, profiles: profiles)
@@ -203,6 +206,21 @@ final class WaveEQModel: ObservableObject {
         balance = StereoBalance.centered(value)
         engine.setBalance(balance)
         save(balance, key: "waveeq.balance.v1")
+    }
+    func setLimiterEnabled(_ enabled: Bool) {
+        var next = limiter
+        next.enabled = enabled
+        updateLimiter(next)
+    }
+    func setLimiterCeiling(_ value: Float) {
+        var next = limiter
+        next.setCeiling(value)
+        updateLimiter(next)
+    }
+    private func updateLimiter(_ next: LimiterSettings) {
+        limiter = next
+        engine.setLimiter(next)
+        save(next,key: "waveeq.limiter.v1")
     }
     func setSpectrumEnabled(_ enabled: Bool) {
         spectrumEnabled = enabled

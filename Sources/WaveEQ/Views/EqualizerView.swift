@@ -8,6 +8,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
     @AppStorage("waveeq.console.eqExpanded") private var eqExpanded = true
+    @AppStorage("waveeq.console.limiterExpanded") private var limiterExpanded = true
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -31,6 +32,11 @@ struct EqualizerView: View {
                     }
                     StudioPanel(title: "Equalizer",expanded: $eqExpanded,
                                 enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                    StudioPanel(title: "Audio Limiter",expanded: $limiterExpanded,
+                                enabled: Binding(get: { model.limiter.enabled },set: { model.setLimiterEnabled($0) })) {
+                        StudioLimiterPanel(store: model.meterStore,active: model.isActive,enabled: model.limiter.enabled,
+                                           ceiling: Binding(get: { Double(model.limiter.ceilingDB) },set: { model.setLimiterCeiling(Float($0)) }))
+                    }
                 }.padding(.horizontal,10).padding(.bottom,10)
             }.frame(maxHeight: .infinity)
             outputCard
@@ -131,7 +137,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.5.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.5.2").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {

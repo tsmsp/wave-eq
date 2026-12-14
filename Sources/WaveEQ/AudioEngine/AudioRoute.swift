@@ -17,7 +17,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -50,6 +50,7 @@ final class AudioRoute {
             configure(settings, volume: volume)
             setBalance(balance)
             setSpectrumEnabled(spectrumEnabled)
+            setLimiter(limiter)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -69,6 +70,9 @@ final class AudioRoute {
             WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*cachedGain)
         }
     }
+    func setLimiter(_ settings: LimiterSettings) {
+        if let dsp { WaveEQDSPSetLimiter(dsp,settings.enabled ? 1 : 0,settings.linearCeiling) }
+    }
     func setSpectrumEnabled(_ enabled: Bool) {
         if let dsp { WaveEQDSPSetSpectrumEnabled(dsp, enabled ? 1 : 0) }
     }
@@ -82,7 +86,7 @@ final class AudioRoute {
         let available = bands.withUnsafeMutableBufferPointer {
             WaveEQDSPReadMeter(dsp, &peak, &rms, $0.baseAddress!)
         }
-        return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands) : nil
+        return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands, gainReductionDB: WaveEQDSPGainReductionDB(dsp)) : nil
     }
     func checkHealth(expectingAudio: Bool) throws {
         guard let dsp else { return }

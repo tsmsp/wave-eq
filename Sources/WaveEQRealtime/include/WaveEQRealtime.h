@@ -9,6 +9,8 @@ void WaveEQDSPConfigure(WaveEQDSP *dsp, const float *gains, float level);
 #define WAVEEQ_SPECTRUM_BANDS 16
 void WaveEQDSPSetSpectrumEnabled(WaveEQDSP *dsp, int enabled);
 void WaveEQDSPSetBalance(WaveEQDSP *dsp, float balance);
+void WaveEQDSPSetLimiter(WaveEQDSP *dsp, int enabled, float ceiling);
+float WaveEQDSPGainReductionDB(WaveEQDSP *dsp);
 // Call from one non-realtime thread only. Peak/RMS and spectrum are post-DSP.
 int WaveEQDSPReadMeter(WaveEQDSP *dsp, float *peak, float *rms, float *bands);
 // Offline test entry; never call concurrently with the device callback.

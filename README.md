@@ -2,6 +2,12 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.5.2 — Audio Limiter
+
+- Stereo-linked sample-peak limiter after EQ/balance, instantaneous attack and 80 ms exponential recovery, no lookahead buffering.
+- Enabled by default, adjustable -12 to 0 dBFS ceiling (default -1), persistent controls and live maximum-route gain reduction.
+- Bypass keeps the original safety clamp. Per-route processing only, not a true-peak or final-mix limiter. Booster remains pending. Hardware validation pending.
+
 ## 0.5.1 — Smart Gain
 
 - Estimate the cascaded RBJ filter response at the current output sample rate instead of summing positive band gains. Dense logarithmic sampling and a 0.5 dB margin capped by the old conservative bound.
