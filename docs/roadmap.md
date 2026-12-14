@@ -76,3 +76,6 @@ Native preferences validated by user. Original vector-generated graphite and amb
 
 ## Stability pass (0.9.7 build 30)
 Native workspace sleep/wake lifecycle releases routes synchronously before sleep and attempts one delayed resume only if previously explicitly active; manual stop cancels pending resume. Failure remains fail-open. Meter polling is active-only, uses common run-loop modes and tolerances; overview envelope cached once per changed sample. No realtime DSP changes. Branding QA, macOS build, actual sleep/wake, output transitions and CPU/memory measurements pending.
+
+## Release packaging (0.9.7 build 31)
+Local and Developer ID DMG pipelines; clean staged app build, signature validation, Applications shortcut, compressed read-only image, mounted content verification and SHA-256 checksum. Release mode requires explicit certificate and notarytool profile, notarizes/staples both app and image. Native architecture only; no universal binary claim. Physical QA, local packaging execution and commercial signing remain pending.
