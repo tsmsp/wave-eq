@@ -46,3 +46,6 @@ Headphone Correction validation deferred. Ten algorithmic reverb presets, editab
 
 ## 0.9.3 Echo & Delay
 Acoustic Spaces validated by user. Six delay presets, editable time/feedback/mix/damping, ping-pong, bounded preallocated stereo rings, independent global persistence. Headphone Correction validation remains deferred. Next: custom sound effects presets, native macOS integration, UI/UX review and release. macOS QA pending.
+
+## 0.9.4 Custom Sound Presets
+Echo & Delay validated by user. Independent full sound snapshots, factory defaults, save/update/rename/duplicate/delete/favorites and versioned JSON interchange. Master, mixer, output and device profile bank unchanged; booster reset on recall. Existing DSP setters reused without stopping routes. macOS build and listening QA pending.

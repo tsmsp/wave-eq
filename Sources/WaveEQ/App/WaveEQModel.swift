@@ -21,6 +21,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
+    @Published private(set) var soundPresets: [SoundPreset] = []
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
     @Published private(set) var isActive = false
@@ -53,6 +54,7 @@ final class WaveEQModel: ObservableObject {
             settings = Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat)
             if settings.expertBands == nil { settings = EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat) }
         }
+        soundPresets = (Self.load([SoundPreset].self, key: "waveeq.soundPresets.v1") ?? []).filter { $0.snapshot.valid && !SoundPreset.cleanName($0.name).isEmpty }
         profiles = Self.load([PresetProfile].self, key: "waveeq.profiles.v1") ?? []
         volumes = (Self.load([String: Float].self, key: "waveeq.volumes.v1") ?? [:]).filter {
             $0.value.isFinite && $0.value >= 0 && $0.value <= 1
@@ -343,6 +345,55 @@ final class WaveEQModel: ObservableObject {
         }
     }
     var selectedProfile: PresetProfile? { profiles.first { $0.selectionID == selectedPresetID } }
+    func soundSnapshot() -> SoundSnapshot {
+        var s = SoundSnapshot()
+        s.graphic = eqMode == "Expert" ? (Self.load(EQSettings.self,key: "waveeq.settings.v1") ?? EQSettings()) : settings
+        s.expert = eqMode == "Expert" ? settings : (Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(expertBands: ExpertEQ.flat))
+        s.mode = eqMode; s.balance = balance; s.limiter = limiter
+        s.stereo = stereo; s.compressor = compressor; s.exciter = exciter; s.space = space; s.echo = echo
+        return s
+    }
+    func applySound(_ s: SoundSnapshot) {
+        guard s.valid else { return }
+        engine.setBoosterDB(0)
+        eqMode = s.mode
+        defaults.set(eqMode,forKey: "waveeq.eqMode.v1")
+        save(s.graphic,key: "waveeq.settings.v1")
+        save(s.expert,key: "waveeq.expertSettings.v1")
+        defaults.set(PresetSelection.custom,forKey: "waveeq.selectedPreset.v1")
+        defaults.set(PresetSelection.custom,forKey: "waveeq.expertPreset.v1")
+        updateLimiter(s.limiter)
+        setBalance(s.balance)
+        updateStereo(s.stereo)
+        updateCompressor(s.compressor)
+        updateExciter(s.exciter)
+        updateSpace(s.space)
+        updateEcho(s.echo)
+        update(eqMode == "Expert" ? s.expert : s.graphic, selection: PresetSelection.custom)
+        syncBooster()
+    }
+    func addSoundPreset(_ preset: SoundPreset) {
+        guard preset.snapshot.valid, !SoundPreset.cleanName(preset.name).isEmpty,
+              !soundPresets.contains(where: { $0.id == preset.id }) else { return }
+        soundPresets.append(preset)
+        saveSoundPresets()
+    }
+    func editSoundPreset(_ id: UUID, name: String? = nil, capture: Bool = false, favorite: Bool? = nil) {
+        guard let i = soundPresets.firstIndex(where: { $0.id == id }) else { return }
+        if let name {
+            let clean = SoundPreset.cleanName(name)
+            guard !clean.isEmpty else { return }
+            soundPresets[i].name = clean
+        }
+        if capture { soundPresets[i].snapshot = soundSnapshot() }
+        if let favorite { soundPresets[i].favorite = favorite }
+        saveSoundPresets()
+    }
+    func deleteSoundPreset(_ id: UUID) {
+        soundPresets.removeAll { $0.id == id }
+        saveSoundPresets()
+    }
+    private func saveSoundPresets() { save(soundPresets,key: "waveeq.soundPresets.v1") }
     func saveProfile(name: String) {
         let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         guard !name.isEmpty else { return }

@@ -4,6 +4,7 @@ import WaveEQCore
 
 struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
+    @AppStorage("waveeq.console.soundPresetsExpanded") private var soundPresetsExpanded = true
     @State private var expertIndex = 0
     @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
@@ -29,6 +30,9 @@ struct EqualizerView: View {
                 .padding(.horizontal,10).padding(.bottom,8)
             ScrollView {
                 VStack(spacing: 6) {
+                    StudioPanel(title: "Sound Presets",expanded: $soundPresetsExpanded) {
+                        StudioSoundPresetsPanel(model: model)
+                    }
                     StudioPanel(title: "Device Profiles",expanded: $deviceProfilesExpanded) {
                         StudioDeviceProfilesPanel(model: model)
                     }
