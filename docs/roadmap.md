@@ -67,3 +67,6 @@ Preserve the industrial Console design system. Bars, Curve, Retro LED and six-se
 
 ## Adaptive window layouts (0.9.7 build 27)
 Full Studio, Compact and Mini Player share one model and one native window. Layout selection in window and menu bar, optional floating level for compact modes, per-mode frame restoration, compact analyzer using the existing selected visualization. No audio engine changes. Full-screen switching and physical macOS QA pending.
+
+## Native preferences (0.9.7 build 28)
+Adaptive layouts validated by user. Native Settings scene with General, Audio, Appearance and Shortcuts; actual SMAppService login-item status with approval/error handling, optional Dock visibility, per-layout frame preference, spectrum preferences and focused-app keyboard commands. No implicit audio startup or DSP changes. Install in Applications before registering login item. macOS compile, login approval, Dock visibility and live audio QA pending. Global shortcuts, update delivery, sleep/wake hardening and release signing remain separate.

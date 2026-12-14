@@ -5,14 +5,30 @@ import AppKit
 @MainActor
 struct WaveEQApp: App {
     @StateObject private var model = WaveEQModel()
+    @StateObject private var preferences = NativePreferences()
     var body: some Scene {
         Window("WaveEQ", id: "equalizer") {
             AdaptiveConsole(model: model)
+                .onAppear { preferences.applyDockPolicy() }
         }
         .defaultSize(width: 1280, height: 820)
         .windowResizability(.automatic)
+        .commands {
+            CommandMenu("Audio") {
+                Button("Toggle System Audio") { if model.isActive { model.stop() } else { model.start() } }
+                    .keyboardShortcut("e",modifiers: [.command,.option])
+                Button("Toggle Mute") { model.toggleMasterMute() }
+                    .keyboardShortcut("m",modifiers: [.command,.option])
+                Button("Toggle FX Bypass") { model.setEffectsBypassed(!model.effectsBypassed) }
+                    .keyboardShortcut("b",modifiers: [.command,.option])
+            }
+        }
+        Settings {
+            WaveEQPreferencesView(model: model,preferences: preferences)
+        }
         MenuBarExtra("WaveEQ", systemImage: "waveform") {
             MenuControls(model: model)
+                .onAppear { preferences.applyDockPolicy() }
         }
     }
 }
@@ -50,7 +66,9 @@ struct MenuControls: View {
         }
         Toggle("Equalizer Enabled", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
         Button(model.master == 0 ? "Unmute Master" : "Mute Master") { model.toggleMasterMute() }
+        Toggle("FX Bypass",isOn: Binding(get: { model.effectsBypassed },set: { model.setEffectsBypassed($0) }))
         Divider()
+        SettingsLink { Text("Settings…") }
         Button("Quit WaveEQ") { model.stop(); NSApp.terminate(nil) }
     }
 }

@@ -24,6 +24,7 @@ struct AdaptiveConsole: View {
     @ObservedObject var model: WaveEQModel
     @AppStorage("waveeq.window.mode.v1") private var mode: ConsoleWindowMode = .full
     @AppStorage("waveeq.window.floating.v1") private var floating = false
+    @AppStorage("waveeq.window.rememberFrame.v1") private var rememberFrame = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +36,10 @@ struct AdaptiveConsole: View {
                         .toggleStyle(.power).help("System audio")
                 }
                 Spacer(minLength: 0)
+                SettingsLink {
+                    Image(systemName: "gearshape").font(Console.Typeface.key)
+                        .padding(5).background(KeyCap())
+                }.buttonStyle(.plain).help("Settings")
                 if mode != .full {
                     Toggle("Pin",isOn: $floating).toggleStyle(.lampKey).help("Keep above other windows")
                 }
@@ -94,7 +99,7 @@ struct AdaptiveConsole: View {
         .foregroundStyle(Console.Palette.ink)
         .tint(Console.Palette.ink)
         .preferredColorScheme(.dark)
-        .background(WindowLayoutBridge(mode: mode,floating: floating))
+        .background(WindowLayoutBridge(mode: mode,floating: floating,rememberFrame: rememberFrame))
     }
 
     private var compactControls: some View {
@@ -146,18 +151,20 @@ struct AdaptiveConsole: View {
 private struct WindowLayoutBridge: NSViewRepresentable {
     let mode: ConsoleWindowMode
     let floating: Bool
+    let rememberFrame: Bool
     func makeNSView(context: Context) -> Probe {
         let view = Probe()
-        view.mode = mode; view.floating = floating
+        view.mode = mode; view.floating = floating; view.rememberFrame = rememberFrame
         return view
     }
     func updateNSView(_ view: Probe,context: Context) {
-        view.mode = mode; view.floating = floating
+        view.mode = mode; view.floating = floating; view.rememberFrame = rememberFrame
         view.schedule()
     }
     final class Probe: NSView {
         var mode: ConsoleWindowMode = .full
         var floating = false
+        var rememberFrame = true
         private var applied: ConsoleWindowMode?
         private weak var appliedWindow: NSWindow?
         private var scheduled = false
@@ -178,7 +185,7 @@ private struct WindowLayoutBridge: NSViewRepresentable {
         deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
         private func key(_ mode: ConsoleWindowMode) -> String { "waveeq.window.frame.v1." + mode.rawValue }
         private func remember() {
-            guard let window, let applied, applied == mode, window === appliedWindow,
+            guard rememberFrame, let window, let applied, applied == mode, window === appliedWindow,
                   !window.styleMask.contains(.fullScreen), !window.isMiniaturized else { return }
             UserDefaults.standard.set(NSStringFromRect(window.frame),forKey: key(applied))
         }
@@ -197,14 +204,14 @@ private struct WindowLayoutBridge: NSViewRepresentable {
             guard !window.styleMask.contains(.fullScreen) else { return }
             guard applied != mode || appliedWindow !== window else { return }
             let old = window.frame
-            if let applied,appliedWindow === window {
+            if rememberFrame, let applied,appliedWindow === window {
                 UserDefaults.standard.set(NSStringFromRect(old),forKey: key(applied))
             }
             window.contentMinSize = mode.minimum
             window.contentMaxSize = CGSize(width: 10000,height: 10000)
             let preferred = window.frameRect(forContentRect: CGRect(origin: .zero,size: mode.preferred)).size
             let minimum = window.frameRect(forContentRect: CGRect(origin: .zero,size: mode.minimum)).size
-            let saved = UserDefaults.standard.string(forKey: key(mode)).map { NSRectFromString($0) }
+            let saved = rememberFrame ? UserDefaults.standard.string(forKey: key(mode)).map { NSRectFromString($0) } : nil
             var next = saved ?? CGRect(x: old.minX,y: old.maxY-preferred.height,width: preferred.width,height: preferred.height)
             if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
                 next.size.width = min(max(minimum.width,next.width),max(minimum.width,visible.width))
