@@ -23,6 +23,8 @@ struct WaveEQDSP {
     Filter filter[10];
     _Atomic float balance, peak, rms;
     float currentBalance, peakEnvelope, rmsPower;
+    _Atomic float stereoWidth, stereoCrossfeed;
+    float currentWidth, currentCrossfeed, lowSide, crossfeedAlpha, stereoStep;
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
@@ -52,6 +54,11 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->renderTarget=1;
     atomic_init(&d->frames,0); atomic_init(&d->fault,0);
     atomic_init(&d->balance,0); atomic_init(&d->peak,0); atomic_init(&d->rms,0);
+    atomic_init(&d->stereoWidth,1);
+    atomic_init(&d->stereoCrossfeed,0);
+    d->currentWidth=1;
+    d->crossfeedAlpha=1-expf(-2*PI*700/(float)rate);
+    d->stereoStep=1.5f/(float)(rate*.02);
     atomic_init(&d->published,-1);
     atomic_init(&d->spectrumEnabled,1);
     atomic_init(&d->limiterEnabled,1);
@@ -113,6 +120,11 @@ void WaveEQDSPConfigure(WaveEQDSP *d,const float *g,float level){
 }
 void WaveEQDSPSetBalance(WaveEQDSP *d,float balance){
     atomic_store_explicit(&d->balance,isfinite(balance)?fmaxf(-1,fminf(1,balance)):0,memory_order_relaxed);
+}
+void WaveEQDSPSetStereo(WaveEQDSP *d,float width,float crossfeed){
+    if(!d) return;
+    atomic_store_explicit(&d->stereoWidth,isfinite(width)?fmaxf(0,fminf(1.5f,width)):1,memory_order_relaxed);
+    atomic_store_explicit(&d->stereoCrossfeed,isfinite(crossfeed)?fmaxf(0,fminf(.35f,crossfeed)):0,memory_order_relaxed);
 }
 void WaveEQDSPSetLimiter(WaveEQDSP *d,int enabled,float ceiling){
     if(!d) return;
@@ -289,6 +301,9 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
+    float width=atomic_load_explicit(&d->stereoWidth,memory_order_relaxed);
+    float crossfeed=atomic_load_explicit(&d->stereoCrossfeed,memory_order_relaxed);
+    if(ci!=2 || co!=2) d->lowSide=0;
     float peak=0; double sum=0;
     int limiter=atomic_load_explicit(&d->limiterEnabled,memory_order_acquire);
     float ceiling=atomic_load_explicit(&d->limiterCeiling,memory_order_relaxed);
@@ -304,6 +319,8 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         float r=ci==2?readSample(in,f,1):l;
         float bd=targetBalance-d->currentBalance;
         d->currentBalance+=fmaxf(-step,fminf(step,bd));
+        d->currentWidth+=fmaxf(-d->stereoStep,fminf(d->stereoStep,width-d->currentWidth));
+        d->currentCrossfeed+=fmaxf(-d->stereoStep,fminf(d->stereoStep,crossfeed-d->currentCrossfeed));
         float left,right;
         if(co==1){
             left=right=process(d,(l*.5f+r*.5f)*d->currentLevel,0);
@@ -311,6 +328,19 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
             left=process(d,l*d->currentLevel,0);
             right=process(d,r*d->currentLevel,1);
             if(!limiter){left=clip(left);right=clip(right);}
+            if(ci==2){
+                float mid=.5f*left+.5f*right, side=.5f*left-.5f*right;
+                // Continuously track the low-frequency difference; subtract a bounded
+                // portion for symmetric bass crossfeed without coloring centered audio.
+                d->lowSide+=d->crossfeedAlpha*(side-d->lowSide);
+                if(fabsf(d->lowSide)<1e-20f) d->lowSide=0;
+                if(d->currentWidth!=1 || d->currentCrossfeed!=0){
+                    float normalizer=1/fmaxf(1,d->currentWidth);
+                    float widened=d->currentWidth*(side-d->currentCrossfeed*d->lowSide);
+                    left=(mid+widened)*normalizer;
+                    right=(mid-widened)*normalizer;
+                }
+            }
             left*=1-fmaxf(0,d->currentBalance);
             right*=1+fminf(0,d->currentBalance);
         }

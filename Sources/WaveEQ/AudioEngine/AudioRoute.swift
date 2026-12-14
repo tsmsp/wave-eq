@@ -19,7 +19,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -53,6 +53,7 @@ final class AudioRoute {
             setBalance(balance)
             setSpectrumEnabled(spectrumEnabled)
             setLimiter(limiter)
+            setStereo(stereo)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -83,6 +84,9 @@ final class AudioRoute {
                 WaveEQDSPConfigure(dsp,$0.baseAddress!,safeVolume*cachedGain)
             }
         }
+    }
+    func setStereo(_ settings: StereoSettings) {
+        if let dsp { WaveEQDSPSetStereo(dsp,settings.effectiveWidth,settings.effectiveCrossfeed) }
     }
     func setBoosterDB(_ db: Float) {
         if let dsp { WaveEQDSPSetBoosterDB(dsp,db) }

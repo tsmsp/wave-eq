@@ -10,6 +10,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.eqExpanded") private var eqExpanded = true
     @AppStorage("waveeq.console.limiterExpanded") private var limiterExpanded = true
     @AppStorage("waveeq.console.boosterExpanded") private var boosterExpanded = true
+    @AppStorage("waveeq.console.stereoExpanded") private var stereoExpanded = true
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -33,6 +34,10 @@ struct EqualizerView: View {
                     }
                     StudioPanel(title: "Equalizer",expanded: $eqExpanded,
                                 enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                    StudioPanel(title: "Stereo Enhancement",expanded: $stereoExpanded,
+                                enabled: Binding(get: { model.stereo.enabled },set: { model.setStereoEnabled($0) })) {
+                        StudioStereoPanel(model: model)
+                    }
                     StudioPanel(title: "Volume Booster",expanded: $boosterExpanded) {
                         boosterCard
                     }
@@ -158,7 +163,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.6.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.7.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {

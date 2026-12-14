@@ -2,6 +2,14 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.7.0 — Stereo Enhancement
+
+- Optional stereo-only mid/side width (0–150%), low-frequency crossfeed (0–35%, 700 Hz one-pole difference filter), mono check, neutral reset and persistent independent settings. Off by default.
+- Processing after EQ and before balance, booster and limiter; bounded parameter ramps of up to 20 ms. Widening above 100% uses 1/width headroom normalization, reducing center level. Neutral bypass is transparent after the ramp.
+- Mono check is before balance; stereo effects bypass mono input/output. No additional buffering or route changes.
+- This is stereo processing, not HRTF, head tracking, Dolby Atmos or multichannel spatial audio. Existing per-route limiter is not a final-mix limiter.
+- Studio Console module and offline tests added; macOS build and listening verification pending.
+
 ## 0.6.0 — Expert EQ
 
 - Six independently enabled parametric bands with Bell, Low/High Shelf, High/Low Pass and Notch. Frequency 20 Hz–20 kHz, gain ±12 dB and Q 0.2–10 where applicable. Shelves use fixed slope S=1; bands beyond 45% of the output sample rate are bypassed.

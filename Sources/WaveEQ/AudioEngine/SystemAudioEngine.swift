@@ -9,6 +9,7 @@ final class SystemAudioEngine {
     private var balance: Float = 0
     private var spectrumEnabled = true
     private var limiter = LimiterSettings()
+    private var stereo = StereoSettings()
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
         BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
@@ -54,12 +55,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo))
             }
             signature = next
             apply(settings, volumes: volumes, master: master)
@@ -72,6 +73,10 @@ final class SystemAudioEngine {
         for route in routes {
             route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)))
         }
+    }
+    func setStereo(_ settings: StereoSettings) {
+        stereo = settings
+        for route in routes { route.setStereo(settings) }
     }
     func setBalance(_ value: Float) {
         balance = value

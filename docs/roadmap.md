@@ -25,3 +25,6 @@ Limiter-gated shared-route gain, 0 to +12 dB, smoothed, zero on topology change 
 
 ## 0.6.0 Expert EQ
 Six parametric bands, independent bank and preset storage, six filter types, computed response and Smart Gain integration. Double-precision biquads and short coefficient-transition crossfade. Validate DSP, mode switching, presets and audio regression on macOS before further features.
+
+## 0.7.0 Stereo Enhancement
+Optional width, low-frequency crossfeed and mono check with parameter smoothing, persistent settings and headroom normalization. Stereo only, no true 3D audio claim. Validate DSP and listening before subsequent effects.

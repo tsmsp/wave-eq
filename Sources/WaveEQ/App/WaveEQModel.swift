@@ -13,6 +13,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var balance: Float = 0
     @Published private(set) var spectrumEnabled = true
     @Published private(set) var limiter = LimiterSettings()
+    @Published private(set) var stereo = StereoSettings()
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
@@ -62,6 +63,8 @@ final class WaveEQModel: ObservableObject {
         }
         spectrumEnabled = defaults.object(forKey: "waveeq.spectrumEnabled.v1") as? Bool ?? true
         limiter = Self.load(LimiterSettings.self,key: "waveeq.limiter.v1") ?? LimiterSettings()
+        stereo = Self.load(StereoSettings.self,key: "waveeq.stereo.v1") ?? StereoSettings()
+        engine.setStereo(stereo)
         engine.setLimiter(limiter)
         engine.setSpectrumEnabled(spectrumEnabled)
         engine.setBalance(balance)
@@ -240,6 +243,24 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func setStereoEnabled(_ enabled: Bool) {
+        var next = stereo; next.enabled = enabled; updateStereo(next)
+    }
+    func setStereoMono(_ mono: Bool) {
+        var next = stereo; next.mono = mono; updateStereo(next)
+    }
+    func setStereoWidth(_ width: Float) {
+        var next = stereo; next.setWidth(width); updateStereo(next)
+    }
+    func setStereoCrossfeed(_ crossfeed: Float) {
+        var next = stereo; next.setCrossfeed(crossfeed); updateStereo(next)
+    }
+    func resetStereo() { updateStereo(StereoSettings(enabled: stereo.enabled)) }
+    private func updateStereo(_ next: StereoSettings) {
+        stereo = next
+        engine.setStereo(next)
+        save(next,key: "waveeq.stereo.v1")
     }
     func setBalance(_ value: Float) {
         balance = StereoBalance.centered(value)
