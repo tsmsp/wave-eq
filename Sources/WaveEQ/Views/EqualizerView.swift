@@ -24,7 +24,10 @@ struct EqualizerView: View {
             }.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if section == "Equalizer" { equalizerCard } else { mixerCard }
+                    if section == "Equalizer" {
+                        LiveAudioPanel(store: model.meterStore, active: model.isActive)
+                        equalizerCard
+                    } else { mixerCard }
                 }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 12)
             }
             .frame(maxHeight: .infinity)
@@ -34,7 +37,7 @@ struct EqualizerView: View {
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text("0.3.1").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+                Text("0.4.0").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
             }.padding(.horizontal, 14).padding(.vertical, 8)
         }
         .background(Color(nsColor: .windowBackgroundColor))
@@ -84,6 +87,13 @@ struct EqualizerView: View {
                 Slider(value: Binding(get: { Double(model.master) }, set: { model.setMaster(Float($0)) }), in: 0...1)
                     .accessibilityLabel("Master volume")
                 Button("100%") { model.setMaster(1) }.buttonStyle(.borderless)
+            }
+            HStack(spacing: 8) {
+                Text("L").font(.caption2).foregroundStyle(.secondary)
+                Slider(value: Binding(get: { Double(model.balance) }, set: { model.setBalance(Float($0)) }), in: -1...1)
+                    .accessibilityLabel("Stereo balance")
+                Text("R").font(.caption2).foregroundStyle(.secondary)
+                Button("Center") { model.setBalance(0) }.buttonStyle(.borderless).font(.caption)
             }
             if !model.isActive {
                 Text("Controls are saved. Enable system audio to apply them.").font(.caption).foregroundStyle(.secondary)
@@ -161,6 +171,7 @@ struct EqualizerView: View {
                 Button("Reset all") { model.resetMixer() }.buttonStyle(.borderless)
             }
             Toggle("Show inactive audio processes", isOn: $showInactive).toggleStyle(.checkbox).font(.caption)
+            Text("Individual meters appear for independently routed apps. Other apps share the global channel.").font(.caption2).foregroundStyle(.secondary)
             if visible.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "speaker.wave.2").font(.largeTitle).foregroundStyle(.secondary)
@@ -170,6 +181,7 @@ struct EqualizerView: View {
             }
             ForEach(visible) { app in
                 MixerRow(app: app, model: model)
+                ChannelMeterRow(store: model.meterStore, key: app.id, active: model.isActive)
             }
         }.padding(12).modifier(PanelStyle())
     }

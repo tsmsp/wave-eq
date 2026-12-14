@@ -7,3 +7,6 @@ Next: validate persistence, manual edits, preset recall, mute restoration, simul
 Later: headphone correction profiles, Audio Unit hosting, launch at login, keyboard shortcuts and compact menu-bar mixer.
 
 No live spectrum, parametric EQ, hardware selector, true peak limiter or volume boost in 0.3.0. Keep capture manual until routing is stable. Basic controls group existing graphic bands; no new DSP filters.
+
+## 0.4.0 first increment
+Real post-DSP monitoring and stereo balance implemented; output device selection, gain compensation and limiter pending. Validate FFT with known tones, L/R balance, silence, mixer, CPU and routing regression on macOS. Overview is a max-of-routes envelope; individual meters only on dedicated routes. No final mix limiter claim.

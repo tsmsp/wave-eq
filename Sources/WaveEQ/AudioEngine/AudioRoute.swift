@@ -60,6 +60,18 @@ final class AudioRoute {
             WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*gain)
         }
     }
+    func setBalance(_ value: Float) {
+        if let dsp { WaveEQDSPSetBalance(dsp, value) }
+    }
+    func meter() -> AudioMeter? {
+        guard let dsp else { return nil }
+        var peak: Float = 0, rms: Float = 0
+        var bands = [Float](repeating: 0, count: AudioMeter.bandCount)
+        let available = bands.withUnsafeMutableBufferPointer {
+            WaveEQDSPReadMeter(dsp, &peak, &rms, $0.baseAddress!)
+        }
+        return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands) : nil
+    }
     func checkHealth() throws {
         guard let dsp else { return }
         if WaveEQDSPFault(dsp) != 0 { throw AudioFailure.unsupported("Unexpected audio buffer layout. Processing stopped to restore original audio.") }

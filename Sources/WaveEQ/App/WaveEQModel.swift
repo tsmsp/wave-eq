@@ -9,6 +9,8 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var apps: [AudioApplication] = []
     @Published private(set) var volumes: [String: Float] = [:]
     @Published private(set) var master: Float = 1
+    @Published private(set) var balance: Float = 0
+    let meterStore = MeterStore()
     @Published private(set) var profiles: [PresetProfile] = []
     @Published private(set) var selectedPresetID = PresetSelection.custom
     @Published private(set) var isActive = false
@@ -19,6 +21,7 @@ final class WaveEQModel: ObservableObject {
     private let defaults = UserDefaults.standard
     private let storageKey = "waveeq.settings.v1"
     private var timer: Timer?
+    private var meterTimer: Timer?
     private var previousVolumes: [String: Float] = [:]
     private var previousMaster: Float = 1
 
@@ -37,10 +40,20 @@ final class WaveEQModel: ObservableObject {
         if let saved = Self.load(Float.self, key: "waveeq.previousMaster.v1"), saved.isFinite, saved > 0, saved <= 1 {
             previousMaster = saved
         }
+        if let saved = Self.load(Float.self, key: "waveeq.balance.v1"), saved.isFinite {
+            balance = min(1,max(-1,saved))
+        }
+        engine.setBalance(balance)
         selectedPresetID = PresetSelection.resolve(defaults.string(forKey: "waveeq.selectedPreset.v1"), settings: settings, profiles: profiles)
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
+        }
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isActive else { return }
+                self.meterStore.update(self.engine.meters())
+            }
         }
     }
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
@@ -61,6 +74,7 @@ final class WaveEQModel: ObservableObject {
         } catch {
             engine.stop()
             isActive = false
+            meterStore.update([:])
             hasError = true
             message = error.localizedDescription
         }
@@ -74,6 +88,7 @@ final class WaveEQModel: ObservableObject {
     }
     func stop() {
         engine.stop()
+        meterStore.update([:])
         isActive = false
         hasError = false
         message = "System audio disabled. Original output restored."
@@ -131,6 +146,11 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func setBalance(_ value: Float) {
+        balance = value.isFinite ? min(1,max(-1,value)) : 0
+        engine.setBalance(balance)
+        save(balance, key: "waveeq.balance.v1")
     }
     func toggleMasterMute() {
         setMaster(master == 0 ? previousMaster : 0)

@@ -6,6 +6,7 @@ import WaveEQCore
 final class SystemAudioEngine {
     private var routes: [AudioRoute] = []
     private var signature: Signature?
+    private var balance: Float = 0
     private struct Signature: Equatable {
         let output: AudioObjectID
         let rate: Double
@@ -38,6 +39,7 @@ final class SystemAudioEngine {
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1)))
             }
+            for route in routes { route.setBalance(balance) }
             signature = next
         } catch {
             stop()
@@ -48,6 +50,15 @@ final class SystemAudioEngine {
         for route in routes {
             route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)))
         }
+    }
+    func setBalance(_ value: Float) {
+        balance = value
+        for route in routes { route.setBalance(value) }
+    }
+    func meters() -> [String: AudioMeter] {
+        Dictionary(uniqueKeysWithValues: routes.compactMap { route in
+            route.meter().map { (route.key, $0) }
+        })
     }
     func stop() {
         for route in routes.reversed() { route.stop() }

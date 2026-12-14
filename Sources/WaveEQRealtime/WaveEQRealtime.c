@@ -4,6 +4,10 @@
 #include <string.h>
 #include <stdatomic.h>
 
+#define FFT_N 4096u
+#define BAND_COUNT WAVEEQ_SPECTRUM_BANDS
+#define PI 3.14159265358979323846
+
 typedef struct { float b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
 struct WaveEQDSP {
     double rate;
@@ -12,6 +16,18 @@ struct WaveEQDSP {
     _Atomic int fault;
     float previous[10], currentLevel;
     Filter filter[10];
+    _Atomic float balance, peak, rms;
+    float currentBalance, peakEnvelope, rmsPower;
+    // The writer owns one block; the reader copies only a completed block.
+    _Atomic uint32_t version[2];
+    _Atomic int published;
+    _Atomic float samples[2][FFT_N];
+    uint32_t writeIndex, writeBlock;
+    float real[FFT_N], imag[FFT_N], window[FFT_N];
+    float twiddleReal[FFT_N/2], twiddleImag[FFT_N/2];
+    float cachedBands[BAND_COUNT];
+    int cachedBlock;
+    uint32_t cachedVersion;
 };
 static const float frequencies[10]={32,64,125,250,500,1000,2000,4000,8000,16000};
 WaveEQDSP *WaveEQDSPCreate(double rate) {
@@ -21,6 +37,18 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->rate=rate; d->currentLevel=1;
     atomic_init(&d->level,1);
     atomic_init(&d->frames,0); atomic_init(&d->fault,0);
+    atomic_init(&d->balance,0); atomic_init(&d->peak,0); atomic_init(&d->rms,0);
+    atomic_init(&d->published,-1);
+    d->cachedBlock=-1;
+    for(int b=0;b<2;b++){
+        atomic_init(&d->version[b],b==0?1:0);
+        for(uint32_t i=0;i<FFT_N;i++) atomic_init(&d->samples[b][i],0);
+    }
+    for(uint32_t i=0;i<FFT_N;i++) d->window[i]=.5f-.5f*cosf(2*PI*i/FFT_N);
+    for(uint32_t i=0;i<FFT_N/2;i++){
+        d->twiddleReal[i]=cosf(-2*PI*i/FFT_N);
+        d->twiddleImag[i]=sinf(-2*PI*i/FFT_N);
+    }
     for(int i=0;i<10;i++) {
         atomic_init(&d->gains[i],0);
         d->previous[i]=NAN; d->filter[i].b0=1;
@@ -31,6 +59,72 @@ void WaveEQDSPDestroy(WaveEQDSP *d){free(d);}
 void WaveEQDSPConfigure(WaveEQDSP *d,const float *g,float level){
     for(int i=0;i<10;i++) atomic_store_explicit(&d->gains[i],g[i],memory_order_relaxed);
     atomic_store_explicit(&d->level,level,memory_order_relaxed);
+}
+void WaveEQDSPSetBalance(WaveEQDSP *d,float balance){
+    atomic_store_explicit(&d->balance,isfinite(balance)?fmaxf(-1,fminf(1,balance)):0,memory_order_relaxed);
+}
+static void capture(WaveEQDSP *d,float mono){
+    uint32_t b=d->writeBlock;
+    atomic_store_explicit(&d->samples[b][d->writeIndex++],mono,memory_order_relaxed);
+    if(d->writeIndex==FFT_N){
+        atomic_fetch_add_explicit(&d->version[b],1,memory_order_release);
+        atomic_store_explicit(&d->published,(int)b,memory_order_release);
+        d->writeBlock=1-b;
+        atomic_fetch_add_explicit(&d->version[d->writeBlock],1,memory_order_acq_rel);
+        d->writeIndex=0;
+    }
+}
+// FFT runs on the UI polling thread, never inside render().
+static void analyze(WaveEQDSP *d){
+    for(uint32_t i=1,j=0;i<FFT_N;i++){
+        uint32_t bit=FFT_N>>1;
+        for(;j&bit;bit>>=1) j^=bit;
+        j^=bit;
+        if(i<j){float t=d->real[i];d->real[i]=d->real[j];d->real[j]=t;}
+    }
+    memset(d->imag,0,sizeof(d->imag));
+    for(uint32_t len=2;len<=FFT_N;len<<=1){
+        uint32_t half=len>>1,stride=FFT_N/len;
+        for(uint32_t i=0;i<FFT_N;i+=len){
+            for(uint32_t j=0;j<half;j++){
+                uint32_t a=i+j,b=a+half,k=j*stride;
+                float r=d->twiddleReal[k]*d->real[b]-d->twiddleImag[k]*d->imag[b];
+                float m=d->twiddleReal[k]*d->imag[b]+d->twiddleImag[k]*d->real[b];
+                d->real[b]=d->real[a]-r; d->imag[b]=d->imag[a]-m;
+                d->real[a]+=r; d->imag[a]+=m;
+            }
+        }
+    }
+    memset(d->cachedBands,0,sizeof(d->cachedBands));
+    const double low=25,high=20000;
+    for(uint32_t k=1;k<FFT_N/2;k++){
+        double hz=k*d->rate/FFT_N;
+        if(hz<low || hz>=high) continue;
+        int band=(int)(BAND_COUNT*log(hz/low)/log(high/low));
+        if(band<0 || band>=BAND_COUNT) continue;
+        float mag=4.0f/FFT_N*hypotf(d->real[k],d->imag[k]);
+        d->cachedBands[band]=fmaxf(d->cachedBands[band],mag);
+    }
+}
+int WaveEQDSPReadMeter(WaveEQDSP *d,float *peak,float *rms,float *bands){
+    if(!d || !peak || !rms || !bands) return 0;
+    *peak=atomic_load_explicit(&d->peak,memory_order_relaxed);
+    *rms=atomic_load_explicit(&d->rms,memory_order_relaxed);
+    int b=atomic_load_explicit(&d->published,memory_order_acquire);
+    if(b>=0){
+        uint32_t v=atomic_load_explicit(&d->version[b],memory_order_acquire);
+        if(!(v&1) && (b!=d->cachedBlock || v!=d->cachedVersion)){
+            for(uint32_t i=0;i<FFT_N;i++)
+                d->real[i]=atomic_load_explicit(&d->samples[b][i],memory_order_relaxed)*d->window[i];
+            // Discard a block if the audio thread started overwriting it.
+            atomic_thread_fence(memory_order_acq_rel);
+            if(v==atomic_load_explicit(&d->version[b],memory_order_acquire)){
+                analyze(d);d->cachedBlock=b;d->cachedVersion=v;
+            }
+        }
+    }
+    memcpy(bands,d->cachedBands,sizeof(d->cachedBands));
+    return atomic_load_explicit(&d->frames,memory_order_relaxed)!=0;
 }
 uint32_t WaveEQDSPFrames(WaveEQDSP *d){return atomic_load_explicit(&d->frames,memory_order_relaxed);}
 int WaveEQDSPFault(WaveEQDSP *d){return atomic_load_explicit(&d->fault,memory_order_relaxed);}
@@ -101,20 +195,43 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     coefficients(d);
     float target=atomic_load_explicit(&d->level,memory_order_relaxed);
     float step=1.0f/(float)(d->rate*.008);
+    float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
+    float peak=0; double sum=0;
     for(uint32_t f=0;f<ni;f++){
         float delta=target-d->currentLevel;
         d->currentLevel+=fmaxf(-step,fminf(step,delta));
         float l=readSample(in,f,0);
         float r=ci==2?readSample(in,f,1):l;
-        if(co==1) writeSample(out,f,0,process(d,(l+r)*.5f*d->currentLevel,0));
-        else {
-            writeSample(out,f,0,process(d,l*d->currentLevel,0));
-            writeSample(out,f,1,process(d,r*d->currentLevel,1));
+        float bd=targetBalance-d->currentBalance;
+        d->currentBalance+=fmaxf(-step,fminf(step,bd));
+        float left,right;
+        if(co==1){
+            left=right=process(d,(l+r)*.5f*d->currentLevel,0);
+            writeSample(out,f,0,left);
+        } else {
+            left=process(d,l*d->currentLevel,0)*(1-fmaxf(0,d->currentBalance));
+            right=process(d,r*d->currentLevel,1)*(1+fminf(0,d->currentBalance));
+            writeSample(out,f,0,left);writeSample(out,f,1,right);
         }
+        peak=fmaxf(peak,fmaxf(fabsf(left),fabsf(right)));
+        sum+=((double)left*left+(double)right*right)*.5;
+        capture(d,(left+right)*.5f);
     }
+    d->peakEnvelope=fmaxf(peak,d->peakEnvelope*expf(-(float)ni/(float)(d->rate*.25)));
+    float alpha=1-expf(-(float)ni/(float)(d->rate*.15));
+    d->rmsPower+=alpha*((float)(sum/ni)-d->rmsPower);
+    atomic_store_explicit(&d->peak,d->peakEnvelope,memory_order_relaxed);
+    atomic_store_explicit(&d->rms,sqrtf(fmaxf(0,d->rmsPower)),memory_order_relaxed);
     atomic_fetch_add_explicit(&d->frames,ni,memory_order_relaxed);
     return noErr;
 }
 OSStatus WaveEQInstallIO(AudioDeviceID dev,WaveEQDSP *d,AudioDeviceIOProcID *io){
     return AudioDeviceCreateIOProcID(dev,render,d,io);
+}
+
+OSStatus WaveEQDSPProcessStereo(WaveEQDSP *d,float *input,float *output,uint32_t frames){
+    if(!d || !input || !output || input==output || !frames || frames>UINT32_MAX/(2*sizeof(float))) return -50;
+    AudioBufferList in={.mNumberBuffers=1,.mBuffers={{.mNumberChannels=2,.mDataByteSize=frames*2*sizeof(float),.mData=input}}};
+    AudioBufferList out={.mNumberBuffers=1,.mBuffers={{.mNumberChannels=2,.mDataByteSize=frames*2*sizeof(float),.mData=output}}};
+    return render(0,NULL,&in,NULL,&out,NULL,d);
 }

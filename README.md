@@ -2,6 +2,14 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.4.0 — Audio monitoring and balance
+
+- Real post-DSP peak/RMS and 16-band mono FFT spectrum; analysis runs outside the device callback.
+- Stereo balance with smoothed transitions and persisted setting. Mono outputs ignore balance.
+- Per-route meters; apps at default volume use the shared channel, not fabricated individual readings. Overview displays maximum measured channel values, not final hardware mix.
+- No audio is recorded to disk or transmitted. Two bounded in-memory analysis blocks per route.
+- Output selection, improved gain compensation, booster and limiter remain follow-up work. Routing topology and current gain/clamp policy unchanged.
+
 ## 0.3.1 — Portrait layout
 
 - Default window content size 432 × 768 points (9:16), adjustable width 420–500 points and height.

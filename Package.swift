@@ -10,6 +10,6 @@ let package = Package(
         .target(name: "WaveEQRealtime", publicHeadersPath: "include",
                 linkerSettings: [.linkedFramework("CoreAudio")]),
         .executableTarget(name: "WaveEQ", dependencies: ["WaveEQCore", "WaveEQRealtime"]),
-        .testTarget(name: "WaveEQCoreTests", dependencies: ["WaveEQCore"])
+        .testTarget(name: "WaveEQCoreTests", dependencies: ["WaveEQCore", "WaveEQRealtime"])
     ]
 )
