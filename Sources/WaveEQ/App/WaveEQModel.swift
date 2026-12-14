@@ -6,6 +6,7 @@ import WaveEQCore
 @MainActor
 final class WaveEQModel: ObservableObject {
     @Published private(set) var settings: EQSettings
+    @Published private(set) var eqMode = "Advanced"
     @Published private(set) var apps: [AudioApplication] = []
     @Published private(set) var volumes: [String: Float] = [:]
     @Published private(set) var master: Float = 1
@@ -28,7 +29,8 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var hasError = false
     private let engine = SystemAudioEngine()
     private let defaults = UserDefaults.standard
-    private let storageKey = "waveeq.settings.v1"
+    private var storageKey: String { eqMode == "Expert" ? "waveeq.expertSettings.v1" : "waveeq.settings.v1" }
+    private var selectionKey: String { eqMode == "Expert" ? "waveeq.expertPreset.v1" : "waveeq.selectedPreset.v1" }
     private var timer: Timer?
     private var meterTimer: Timer?
     private var previousVolumes: [String: Float] = [:]
@@ -36,6 +38,12 @@ final class WaveEQModel: ObservableObject {
 
     init() {
         settings = Self.load(EQSettings.self, key: "waveeq.settings.v1") ?? EQSettings()
+        let savedMode = defaults.string(forKey: "waveeq.eqMode.v1") ?? "Advanced"
+        eqMode = ["Basic","Advanced","Expert"].contains(savedMode) ? savedMode : "Advanced"
+        if eqMode == "Expert" {
+            settings = Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat)
+            if settings.expertBands == nil { settings = EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat) }
+        }
         profiles = Self.load([PresetProfile].self, key: "waveeq.profiles.v1") ?? []
         volumes = (Self.load([String: Float].self, key: "waveeq.volumes.v1") ?? [:]).filter {
             $0.value.isFinite && $0.value >= 0 && $0.value <= 1
@@ -57,7 +65,7 @@ final class WaveEQModel: ObservableObject {
         engine.setLimiter(limiter)
         engine.setSpectrumEnabled(spectrumEnabled)
         engine.setBalance(balance)
-        selectedPresetID = PresetSelection.resolve(defaults.string(forKey: "waveeq.selectedPreset.v1"), settings: settings, profiles: profiles)
+        selectedPresetID = PresetSelection.resolve(defaults.string(forKey: selectionKey), settings: settings, profiles: profiles)
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -157,7 +165,33 @@ final class WaveEQModel: ObservableObject {
         if let selection { selectedPresetID = selection }
         engine.apply(next, volumes: volumes, master: master)
         save(next, key: storageKey)
-        defaults.set(selectedPresetID, forKey: "waveeq.selectedPreset.v1")
+        defaults.set(selectedPresetID, forKey: selectionKey)
+    }
+    func setEQMode(_ mode: String) {
+        guard ["Basic","Advanced","Expert"].contains(mode),mode != eqMode else { return }
+        let wasExpert = eqMode == "Expert"
+        let enabled = settings.enabled
+        eqMode = mode
+        defaults.set(mode,forKey: "waveeq.eqMode.v1")
+        guard wasExpert != (mode == "Expert") else { return }
+        var next = Self.load(EQSettings.self,key: storageKey) ?? (mode == "Expert" ? EQSettings(expertBands: ExpertEQ.flat) : EQSettings())
+        if mode == "Expert" && next.expertBands == nil { next = EQSettings(expertBands: ExpertEQ.flat) }
+        if mode != "Expert" && next.expertBands != nil { next = EQSettings() }
+        next.enabled = enabled
+        update(next,selection: PresetSelection.resolve(defaults.string(forKey: selectionKey),settings: next,profiles: profiles))
+    }
+    var visibleProfiles: [PresetProfile] {
+        profiles.filter { ($0.settings.expertBands != nil) == (eqMode == "Expert") }
+    }
+    func resetEQ() {
+        if eqMode == "Expert" { update(EQSettings(enabled: settings.enabled,expertBands: ExpertEQ.flat),selection: PresetSelection.custom) }
+        else { selectPreset(.flat) }
+    }
+    func setExpertBand(_ band: ExpertBand,index: Int) {
+        guard eqMode == "Expert" else { return }
+        var next = settings
+        next.setExpertBand(band,at: index)
+        update(next,selection: PresetSelection.custom)
     }
     func setGain(_ value: Float, index: Int) {
         var next = settings; next.setGain(value, at: index); update(next, selection: PresetSelection.custom)
@@ -172,13 +206,14 @@ final class WaveEQModel: ObservableObject {
         var next = settings; next.enabled = enabled; update(next)
     }
     func selectPreset(_ preset: EQPreset) {
+        guard eqMode != "Expert" else { return }
         update(EQSettings(gains: preset.gains, preamp: 0, enabled: settings.enabled), selection: PresetSelection.builtinID(preset))
     }
     func selectPresetID(_ id: String) {
         if id == PresetSelection.custom { return }
         if let preset = EQPreset.allCases.first(where: { PresetSelection.builtinID($0) == id }) {
             selectPreset(preset)
-        } else if let profile = profiles.first(where: { $0.selectionID == id }) {
+        } else if let profile = visibleProfiles.first(where: { $0.selectionID == id }) {
             var next = profile.settings
             next.enabled = settings.enabled
             update(next, selection: id)

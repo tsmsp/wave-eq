@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.6.0 — Expert EQ
+
+- Six independently enabled parametric bands with Bell, Low/High Shelf, High/Low Pass and Notch. Frequency 20 Hz–20 kHz, gain ±12 dB and Q 0.2–10 where applicable. Shelves use fixed slope S=1; bands beyond 45% of the output sample rate are bypassed.
+- Separate persisted graphic and expert settings/preset selections; custom presets work in both modes. Factory presets remain graphic.
+- Calculated response curve uses the same double-precision coefficients supplied to DSP. Expert Smart Gain estimates cascaded response including resonant filters. Control-thread coefficient generation, bounded atomic snapshot and 10 ms filter crossfade; no routing rebuild or audio buffer allocation.
+- No change to limiter/booster policy. macOS build, listening and hardware verification pending.
+
 ## 0.5.3 — Volume Booster
 
 - Independent 0 to +12 dB digital amplification after EQ and balance, before the limiter. Bounded 20 ms gain ramp; limiter remains required.

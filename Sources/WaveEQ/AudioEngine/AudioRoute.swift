@@ -13,6 +13,8 @@ final class AudioRoute {
     private var sampleRate = 48000.0
     private var cachedGainSettings: EQSettings?
     private var cachedGain: Float = 1
+    private var cachedBiquads: [Double] = []
+    private var cachedVolume: Float?
     private var lastFrames: UInt32 = 0
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
@@ -61,13 +63,25 @@ final class AudioRoute {
     }
     func configure(_ settings: EQSettings, volume: Float) {
         guard let dsp else { return }
-        let gains = settings.enabled ? settings.gains : Array(repeating: Float(0), count: 10)
-        if cachedGainSettings != settings {
+        let changed = cachedGainSettings != settings
+        let safeVolume = min(1,max(0,volume))
+        guard changed || cachedVolume != safeVolume else { return }
+        if changed {
             cachedGain = SmartGain.processingGain(settings: settings,sampleRate: sampleRate)
+            cachedBiquads = settings.expertBands?.flatMap { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate).values : ExpertBiquad.identity.values } ?? []
             cachedGainSettings = settings
         }
-        gains.withUnsafeBufferPointer {
-            WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*cachedGain)
+        cachedVolume = safeVolume
+        if settings.expertBands != nil {
+            let count = UInt32(cachedBiquads.count/5)
+            cachedBiquads.withUnsafeBufferPointer {
+                WaveEQDSPConfigureBiquads(dsp,$0.baseAddress,count,safeVolume*cachedGain)
+            }
+        } else {
+            let gains = settings.enabled ? settings.gains : Array(repeating: Float(0), count: 10)
+            gains.withUnsafeBufferPointer {
+                WaveEQDSPConfigure(dsp,$0.baseAddress!,safeVolume*cachedGain)
+            }
         }
     }
     func setBoosterDB(_ db: Float) {

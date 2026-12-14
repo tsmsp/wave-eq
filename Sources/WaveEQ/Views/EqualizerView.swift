@@ -4,7 +4,7 @@ import WaveEQCore
 
 struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
-    @AppStorage("waveeq.eqMode.v1") private var mode = "Advanced"
+    @State private var expertIndex = 0
     @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
     @AppStorage("waveeq.console.eqExpanded") private var eqExpanded = true
@@ -158,35 +158,43 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.5.3").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.6.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
         VStack(alignment: .leading,spacing: 8) {
             HStack {
-                Picker("Mode",selection: $mode) {
+                Picker("Mode",selection: Binding(get: { model.eqMode },set: { model.setEQMode($0) })) {
                     Text("Basic").tag("Basic")
                     Text("Advanced").tag("Advanced")
+                    Text("Expert").tag("Expert")
                 }.pickerStyle(.segmented).labelsHidden()
-                Button("Reset") { model.selectPreset(.flat) }.buttonStyle(.borderless)
+                Button("Reset") { model.resetEQ() }.buttonStyle(.borderless)
             }
             HStack {
                 Text("PRESET").font(.caption2.weight(.medium)).foregroundStyle(StudioTheme.muted)
                 Picker("Preset", selection: Binding(get: { model.selectedPresetID }, set: { model.selectPresetID($0) })) {
                     if model.selectedPresetID == PresetSelection.custom { Text("Custom").tag(PresetSelection.custom) }
-                    Section("Factory presets") {
-                        ForEach(EQPreset.allCases) { preset in Text(preset.rawValue).tag(PresetSelection.builtinID(preset)) }
+                    if model.eqMode != "Expert" {
+                        Section("Factory presets") {
+                            ForEach(EQPreset.allCases) { preset in Text(preset.rawValue).tag(PresetSelection.builtinID(preset)) }
+                        }
                     }
-                    if !model.profiles.isEmpty {
+                    if !model.visibleProfiles.isEmpty {
                         Section("My presets") {
-                            ForEach(model.profiles) { profile in Text(profile.name).tag(profile.selectionID) }
+                            ForEach(model.visibleProfiles) { profile in Text(profile.name).tag(profile.selectionID) }
                         }
                     }
                 }.labelsHidden().frame(maxWidth: .infinity)
                 Button { presetName = ""; showSave = true } label: { Image(systemName: "plus") }.help("Save as preset")
                 Button { showDelete = true } label: { Image(systemName: "trash") }.help("Delete selected preset").disabled(model.selectedProfile == nil)
             }
-            if mode == "Basic" {
+            if model.eqMode == "Expert" {
+                if let bands = model.settings.expertBands {
+                    StudioExpertEQ(bands: bands,sampleRate: model.outputSampleRate,selected: $expertIndex,update: { model.setExpertBand($0,index: $1) })
+                        .disabled(!model.settings.enabled)
+                }
+            } else if model.eqMode == "Basic" {
                 HStack(spacing: 8) {
                     ForEach(ToneGroup.allCases) { group in
                         StudioKnob(title: group.rawValue,value: Binding(get: { Double(group.value(in: model.settings)) },set: { model.setTone(group,value: Float($0)) }),

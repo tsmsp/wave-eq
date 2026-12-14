@@ -22,3 +22,6 @@ Sample actual cascaded filter response at the route rate with conservative margi
 
 ## 0.5.3 Volume Booster
 Limiter-gated shared-route gain, 0 to +12 dB, smoothed, zero on topology change or stop. Independent routes cannot boost until final mix architecture is available. Expert EQ remains next. Physical validation pending.
+
+## 0.6.0 Expert EQ
+Six parametric bands, independent bank and preset storage, six filter types, computed response and Smart Gain integration. Double-precision biquads and short coefficient-transition crossfade. Validate DSP, mode switching, presets and audio regression on macOS before further features.

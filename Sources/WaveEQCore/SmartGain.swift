@@ -68,7 +68,7 @@ public enum SmartGain {
 
     public static func attenuationDB(settings: EQSettings, sampleRate: Double) -> Float {
         guard settings.enabled else { return 0 }
-        let peak = estimatedPeakDB(gains: settings.gains,sampleRate: sampleRate)
+        let peak = settings.expertBands.map { ExpertEQ.estimatedPeakDB($0,sampleRate: sampleRate) } ?? estimatedPeakDB(gains: settings.gains,sampleRate: sampleRate)
         return -max(0,peak+settings.preamp)
     }
 

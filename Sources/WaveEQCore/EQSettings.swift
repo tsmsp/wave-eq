@@ -5,11 +5,13 @@ public struct EQSettings: Codable, Equatable, Sendable {
     public private(set) var gains: [Float]
     public private(set) var preamp: Float
     public var enabled: Bool
+    public private(set) var expertBands: [ExpertBand]?
 
-    public init(gains: [Float] = Array(repeating: 0, count: 10), preamp: Float = 0, enabled: Bool = true) {
+    public init(gains: [Float] = Array(repeating: 0, count: 10), preamp: Float = 0, enabled: Bool = true, expertBands: [ExpertBand]? = nil) {
         self.gains = gains.count == Self.frequencies.count ? gains.map(Self.clamp) : Array(repeating: 0, count: 10)
         self.preamp = Self.clamp(preamp)
         self.enabled = enabled
+        self.expertBands = expertBands.map { $0.count == ExpertEQ.bandCount ? $0 : ExpertEQ.flat }
     }
 
     private static func clamp(_ value: Float) -> Float {
@@ -19,6 +21,11 @@ public struct EQSettings: Codable, Equatable, Sendable {
     public mutating func setGain(_ value: Float, at index: Int) {
         guard gains.indices.contains(index) else { return }
         gains[index] = Self.clamp(value)
+    }
+
+    public mutating func setExpertBand(_ band: ExpertBand, at index: Int) {
+        guard expertBands?.indices.contains(index) == true else { return }
+        expertBands?[index] = band
     }
 
     public mutating func setPreamp(_ value: Float) {
@@ -34,13 +41,14 @@ public struct EQSettings: Codable, Equatable, Sendable {
         pow(10, inputAttenuationDB / 20)
     }
 
-    private enum CodingKeys: String, CodingKey { case gains, preamp, enabled }
+    private enum CodingKeys: String, CodingKey { case gains, preamp, enabled, expertBands }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(gains: try c.decode([Float].self, forKey: .gains),
                   preamp: try c.decode(Float.self, forKey: .preamp),
-                  enabled: try c.decode(Bool.self, forKey: .enabled))
+                  enabled: try c.decode(Bool.self, forKey: .enabled),
+                  expertBands: try c.decodeIfPresent([ExpertBand].self,forKey: .expertBands))
     }
 }
 

@@ -8,13 +8,18 @@
 #define BAND_COUNT WAVEEQ_SPECTRUM_BANDS
 #define PI 3.14159265358979323846
 
-typedef struct { float b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
+typedef struct { double b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
 struct WaveEQDSP {
     double rate;
-    _Atomic float gains[10], level;
+    _Atomic double config[50];
+    _Atomic float level;
+    _Atomic uint32_t configVersion;
+    uint32_t appliedVersion, fadeRemaining, fadeLength;
+    float renderTarget;
+    Filter oldFilter[10];
     _Atomic uint32_t frames;
     _Atomic int fault;
-    float previous[10], currentLevel;
+    float currentLevel;
     Filter filter[10];
     _Atomic float balance, peak, rms;
     float currentBalance, peakEnvelope, rmsPower;
@@ -41,6 +46,10 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     if (!d) return NULL;
     d->rate=rate; d->currentLevel=1;
     atomic_init(&d->level,1);
+    atomic_init(&d->configVersion,0);
+    d->appliedVersion=UINT32_MAX;
+    d->fadeLength=(uint32_t)(rate*.01);
+    d->renderTarget=1;
     atomic_init(&d->frames,0); atomic_init(&d->fault,0);
     atomic_init(&d->balance,0); atomic_init(&d->peak,0); atomic_init(&d->rms,0);
     atomic_init(&d->published,-1);
@@ -64,15 +73,43 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
         d->twiddleImag[i]=sinf(-2*PI*i/FFT_N);
     }
     for(int i=0;i<10;i++) {
-        atomic_init(&d->gains[i],0);
-        d->previous[i]=NAN; d->filter[i].b0=1;
+        for(int j=0;j<5;j++) atomic_init(&d->config[i*5+j],j==0?1:0);
+        d->filter[i].b0=1;
     }
     return d;
 }
 void WaveEQDSPDestroy(WaveEQDSP *d){free(d);}
+void WaveEQDSPConfigureBiquads(WaveEQDSP *d,const double *coefficients,uint32_t count,float level){
+    if(!d) return;
+    if(count>10) count=10;
+    // Single non-RT writer; atomic snapshot, with bounded reader retry (one attempt).
+    atomic_fetch_add(&d->configVersion,1);
+    for(uint32_t i=0;i<10;i++){
+        double v[5]={1,0,0,0,0};
+        if(coefficients && i<count){
+            const double *p=coefficients+i*5;
+            if(isfinite(p[0])&&isfinite(p[1])&&isfinite(p[2])&&isfinite(p[3])&&isfinite(p[4]) &&
+               fabs(p[4])<1 && 1+p[3]+p[4]>0 && 1-p[3]+p[4]>0)
+                memcpy(v,p,sizeof(v));
+        }
+        for(int j=0;j<5;j++) atomic_store(&d->config[i*5+j],v[j]);
+    }
+    atomic_store(&d->level,isfinite(level)?fmaxf(0,fminf(1,level)):0);
+    atomic_fetch_add(&d->configVersion,1);
+}
 void WaveEQDSPConfigure(WaveEQDSP *d,const float *g,float level){
-    for(int i=0;i<10;i++) atomic_store_explicit(&d->gains[i],g[i],memory_order_relaxed);
-    atomic_store_explicit(&d->level,level,memory_order_relaxed);
+    if(!d || !g) return;
+    double values[50]={0};
+    for(int i=0;i<10;i++){
+        double *p=values+i*5; p[0]=1;
+        double gain=isfinite(g[i])?fmax(-12,fmin(12,g[i])):0;
+        if(frequencies[i]>=d->rate*.45 || fabs(gain)<.001) continue;
+        double w=2*PI*frequencies[i]/d->rate;
+        double A=pow(10,gain/40), alpha=sin(w)/(2*1.41421356), a0=1+alpha/A;
+        p[0]=(1+alpha*A)/a0; p[1]=-2*cos(w)/a0; p[2]=(1-alpha*A)/a0;
+        p[3]=p[1]; p[4]=(1-alpha/A)/a0;
+    }
+    WaveEQDSPConfigureBiquads(d,values,10,level);
 }
 void WaveEQDSPSetBalance(WaveEQDSP *d,float balance){
     atomic_store_explicit(&d->balance,isfinite(balance)?fmaxf(-1,fminf(1,balance)):0,memory_order_relaxed);
@@ -171,21 +208,24 @@ int WaveEQDSPReadMeter(WaveEQDSP *d,float *peak,float *rms,float *bands){
 uint32_t WaveEQDSPFrames(WaveEQDSP *d){return atomic_load_explicit(&d->frames,memory_order_relaxed);}
 int WaveEQDSPFault(WaveEQDSP *d){return atomic_load_explicit(&d->fault,memory_order_relaxed);}
 static void coefficients(WaveEQDSP *d){
+    if(d->fadeRemaining) return;
+    uint32_t version=atomic_load(&d->configVersion);
+    if((version&1)||version==d->appliedVersion) return;
+    double v[50];
+    for(int i=0;i<50;i++) v[i]=atomic_load(&d->config[i]);
+    float level=atomic_load(&d->level);
+    if(version!=atomic_load(&d->configVersion)) return;
+    int changed=0;
+    memcpy(d->oldFilter,d->filter,sizeof(d->filter));
     for(int i=0;i<10;i++){
-        float g=atomic_load_explicit(&d->gains[i],memory_order_relaxed);
-        if(g==d->previous[i]) continue;
-        d->previous[i]=g;
-        Filter *f=&d->filter[i];
-        if(frequencies[i]>=d->rate*.45 || fabsf(g)<.001f){
-            *f=(Filter){.b0=1}; continue;
-        }
-        // RBJ peaking EQ, approximately one octave (Q = 1.414).
-        float w=6.28318530718f*frequencies[i]/(float)d->rate;
-        float A=powf(10,g/40), alpha=sinf(w)/(2*1.41421356f);
-        float a0=1+alpha/A;
-        f->b0=(1+alpha*A)/a0; f->b1=-2*cosf(w)/a0;
-        f->b2=(1-alpha*A)/a0; f->a1=f->b1; f->a2=(1-alpha/A)/a0;
+        Filter *f=&d->filter[i]; double *p=v+i*5;
+        if(f->b0==p[0] && f->b1==p[1] && f->b2==p[2] && f->a1==p[3] && f->a2==p[4]) continue;
+        *f=(Filter){.b0=p[0],.b1=p[1],.b2=p[2],.a1=p[3],.a2=p[4]};
+        changed=1;
     }
+    if(changed && d->appliedVersion!=UINT32_MAX) d->fadeRemaining=d->fadeLength;
+    d->renderTarget=level;
+    d->appliedVersion=version;
 }
 // Support float32 mono/stereo interleaved or stereo planar only.
 static int layout(const AudioBufferList *b, uint32_t *n){
@@ -210,17 +250,27 @@ static void writeSample(AudioBufferList *b,uint32_t f,int ch,float x){
     AudioBuffer *v=&b->mBuffers[b->mNumberBuffers==2?ch:0];
     ((float*)v->mData)[f*v->mNumberChannels+(b->mNumberBuffers==2?0:ch)]=x;
 }
-static float process(WaveEQDSP *d,float x,int ch){
+static double runFilters(Filter *filters,double x,int ch){
     if(!isfinite(x)) x=0;
     for(int i=0;i<10;i++){
-        Filter *f=&d->filter[i];
-        float y=f->b0*x+f->z1[ch];
+        Filter *f=&filters[i];
+        double y=f->b0*x+f->z1[ch];
         f->z1[ch]=f->b1*x-f->a1*y+f->z2[ch];
         f->z2[ch]=f->b2*x-f->a2*y;
+        if(!isfinite(y)||!isfinite(f->z1[ch])||!isfinite(f->z2[ch])){
+            f->z1[ch]=f->z2[ch]=0; y=0;
+        }
         x=y;
     }
-    if(!isfinite(x)) return 0;
     return x;
+}
+static float process(WaveEQDSP *d,float x,int ch){
+    double y=runFilters(d->filter,x,ch);
+    if(d->fadeRemaining){
+        double t=1-(double)d->fadeRemaining/d->fadeLength;
+        y=t*y+(1-t)*runFilters(d->oldFilter,x,ch);
+    }
+    return isfinite(y)?(float)fmax(-1e6,fmin(1e6,y)):0;
 }
 static float clip(float x){return fmaxf(-1,fminf(1,x));}
 static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
@@ -236,7 +286,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         atomic_store_explicit(&d->fault,1,memory_order_relaxed); return noErr;
     }
     coefficients(d);
-    float target=atomic_load_explicit(&d->level,memory_order_relaxed);
+    float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
     float peak=0; double sum=0;
@@ -276,6 +326,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
             left=fmaxf(-ceiling,fminf(ceiling,left));
             right=fmaxf(-ceiling,fminf(ceiling,right));
         }
+        if(d->fadeRemaining) d->fadeRemaining--;
         left=clip(left);right=clip(right);
         writeSample(out,f,0,left);
         if(co==2) writeSample(out,f,1,right);
