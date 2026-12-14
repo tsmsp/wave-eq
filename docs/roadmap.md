@@ -28,3 +28,6 @@ Six parametric bands, independent bank and preset storage, six filter types, com
 
 ## 0.7.0 Stereo Enhancement
 Optional width, low-frequency crossfeed and mono check with parameter smoothing, persistent settings and headroom normalization. Stereo only, no true 3D audio claim. Validate DSP and listening before subsequent effects.
+
+## 0.8.0 Dynamics Compressor
+Optional linked peak compression, hard knee, adjustable timing, gain reduction meter and conditional makeup. First Extra Effects milestone. Validate before other effects. No macOS verification yet.

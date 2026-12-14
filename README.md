@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.8.0 — Dynamics Compressor
+
+- Optional stereo-linked peak compressor, hard knee, threshold -60 to 0 dBFS, ratio 1:1–20:1, attack 1–100 ms, release 20–1000 ms, makeup 0–6 dB. Defaults off, -18 dBFS, 3:1, 10/150 ms, 0 dB makeup.
+- Independent persisted settings, transfer curve before makeup, measured maximum-route gain reduction, 20 ms bypass ramp. After EQ/stereo/balance, before booster/limiter.
+- Positive makeup only with a single shared route and enabled limiter. Saved makeup resumes when eligible; no guarantee of final-mix or hearing safety.
+- No added lookahead buffering or routing changes. Offline tests added; macOS build and listening verification pending.
+
 ## 0.7.0 — Stereo Enhancement
 
 - Optional stereo-only mid/side width (0–150%), low-frequency crossfeed (0–35%, 700 Hz one-pole difference filter), mono check, neutral reset and persistent independent settings. Off by default.

@@ -19,7 +19,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -54,6 +54,7 @@ final class AudioRoute {
             setSpectrumEnabled(spectrumEnabled)
             setLimiter(limiter)
             setStereo(stereo)
+            setCompressor(compressor,makeupAllowed: false)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -85,6 +86,12 @@ final class AudioRoute {
             }
         }
     }
+    func setCompressor(_ settings: CompressorSettings,makeupAllowed: Bool) {
+        if let dsp {
+            WaveEQDSPSetCompressor(dsp,settings.enabled ? 1 : 0,settings.threshold,settings.ratio,
+                                   settings.attack,settings.release,settings.effectiveMakeup(allowed: makeupAllowed))
+        }
+    }
     func setStereo(_ settings: StereoSettings) {
         if let dsp { WaveEQDSPSetStereo(dsp,settings.effectiveWidth,settings.effectiveCrossfeed) }
     }
@@ -107,7 +114,7 @@ final class AudioRoute {
         let available = bands.withUnsafeMutableBufferPointer {
             WaveEQDSPReadMeter(dsp, &peak, &rms, $0.baseAddress!)
         }
-        return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands, gainReductionDB: WaveEQDSPGainReductionDB(dsp)) : nil
+        return available != 0 ? AudioMeter(peak: peak, rms: rms, bands: bands, gainReductionDB: WaveEQDSPGainReductionDB(dsp), compressorReductionDB: WaveEQDSPCompressorReductionDB(dsp)) : nil
     }
     func checkHealth(expectingAudio: Bool) throws {
         guard let dsp else { return }

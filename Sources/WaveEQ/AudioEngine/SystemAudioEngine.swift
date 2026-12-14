@@ -10,6 +10,7 @@ final class SystemAudioEngine {
     private var spectrumEnabled = true
     private var limiter = LimiterSettings()
     private var stereo = StereoSettings()
+    private var compressor = CompressorSettings()
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
         BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
@@ -42,6 +43,7 @@ final class SystemAudioEngine {
             try HAL.validateOutput(output)
             // A topology change requires explicit re-enabling of amplification.
             setBoosterDB(0)
+            for route in routes { route.setCompressor(compressor,makeupAllowed: false) }
             let sameOutput = signature?.output == output && signature?.rate == rate
             if !sameOutput { stop() }
             // Remove the old global tap before changing exclusions; never overlap taps.
@@ -55,14 +57,15 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor))
             }
             signature = next
+            applyCompressor()
             apply(settings, volumes: volumes, master: master)
         } catch {
             stop()
@@ -73,6 +76,13 @@ final class SystemAudioEngine {
         for route in routes {
             route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)))
         }
+    }
+    private func applyCompressor() {
+        for route in routes { route.setCompressor(compressor,makeupAllowed: canBoost) }
+    }
+    func setCompressor(_ settings: CompressorSettings) {
+        compressor = settings
+        applyCompressor()
     }
     func setStereo(_ settings: StereoSettings) {
         stereo = settings
@@ -90,7 +100,9 @@ final class SystemAudioEngine {
     func setLimiter(_ settings: LimiterSettings) {
         if !settings.enabled { setBoosterDB(0) }
         limiter = settings
+        if !settings.enabled { applyCompressor() }
         for route in routes { route.setLimiter(settings) }
+        if settings.enabled { applyCompressor() }
     }
     func setSpectrumEnabled(_ enabled: Bool) {
         spectrumEnabled = enabled

@@ -25,6 +25,12 @@ struct WaveEQDSP {
     float currentBalance, peakEnvelope, rmsPower;
     _Atomic float stereoWidth, stereoCrossfeed;
     float currentWidth, currentCrossfeed, lowSide, crossfeedAlpha, stereoStep;
+    _Atomic uint32_t compressorVersion;
+    _Atomic float compressorConfig[6];
+    _Atomic float compressorReductionDB;
+    float compressorThreshold, compressorExponent, compressorAttack, compressorRelease;
+    float compressorMakeup, compressorGain, compressorWet, currentMakeup, compressorStep, compressorEnvelope;
+    int compressorEnabled;
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
@@ -61,6 +67,13 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->stereoStep=1.5f/(float)(rate*.02);
     atomic_init(&d->published,-1);
     atomic_init(&d->spectrumEnabled,1);
+    atomic_init(&d->compressorVersion,0);
+    atomic_init(&d->compressorReductionDB,0);
+    const float defaults[6]={0,0.12589254f,-.6666667f,0,0,1};
+    for(int i=0;i<6;i++) atomic_init(&d->compressorConfig[i],defaults[i]);
+    d->compressorThreshold=defaults[1];d->compressorExponent=defaults[2];
+    d->compressorMakeup=1;d->currentMakeup=1;d->compressorGain=1;
+    d->compressorStep=1/(float)(rate*.02);
     atomic_init(&d->limiterEnabled,1);
     atomic_init(&d->limiterCeiling,0.891250938f);
     atomic_init(&d->reductionDB,0);
@@ -125,6 +138,35 @@ void WaveEQDSPSetStereo(WaveEQDSP *d,float width,float crossfeed){
     if(!d) return;
     atomic_store_explicit(&d->stereoWidth,isfinite(width)?fmaxf(0,fminf(1.5f,width)):1,memory_order_relaxed);
     atomic_store_explicit(&d->stereoCrossfeed,isfinite(crossfeed)?fmaxf(0,fminf(.35f,crossfeed)):0,memory_order_relaxed);
+}
+static float boundCompressor(float x,float low,float high,float fallback){
+    return isfinite(x)?fmaxf(low,fminf(high,x)):fallback;
+}
+void WaveEQDSPSetCompressor(WaveEQDSP *d,int enabled,float threshold,float ratio,float attack,float release,float makeup){
+    if(!d) return;
+    threshold=boundCompressor(threshold,-60,0,-18);
+    ratio=boundCompressor(ratio,1,20,3);
+    attack=boundCompressor(attack,1,100,10);
+    release=boundCompressor(release,20,1000,150);
+    makeup=boundCompressor(makeup,0,6,0);
+    float values[6]={enabled?1:0,powf(10,threshold/20),1/ratio-1,
+        expf(-1/(float)(d->rate*attack*.001)),expf(-1/(float)(d->rate*release*.001)),powf(10,makeup/20)};
+    atomic_fetch_add(&d->compressorVersion,1);
+    for(int i=0;i<6;i++) atomic_store(&d->compressorConfig[i],values[i]);
+    atomic_fetch_add(&d->compressorVersion,1);
+}
+float WaveEQDSPCompressorReductionDB(WaveEQDSP *d){
+    return d?atomic_load_explicit(&d->compressorReductionDB,memory_order_relaxed):0;
+}
+static void readCompressor(WaveEQDSP *d){
+    uint32_t version=atomic_load(&d->compressorVersion);
+    if(version&1) return;
+    float v[6];
+    for(int i=0;i<6;i++) v[i]=atomic_load(&d->compressorConfig[i]);
+    if(version!=atomic_load(&d->compressorVersion)) return;
+    d->compressorEnabled=v[0]!=0;
+    d->compressorThreshold=v[1];d->compressorExponent=v[2];
+    d->compressorAttack=v[3];d->compressorRelease=v[4];d->compressorMakeup=v[5];
 }
 void WaveEQDSPSetLimiter(WaveEQDSP *d,int enabled,float ceiling){
     if(!d) return;
@@ -298,6 +340,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         atomic_store_explicit(&d->fault,1,memory_order_relaxed); return noErr;
     }
     coefficients(d);
+    readCompressor(d);
     float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
@@ -307,7 +350,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     float peak=0; double sum=0;
     int limiter=atomic_load_explicit(&d->limiterEnabled,memory_order_acquire);
     float ceiling=atomic_load_explicit(&d->limiterCeiling,memory_order_relaxed);
-    float minimumGain=1;
+    float minimumGain=1, minimumCompression=1;
     float boost=limiter?atomic_load_explicit(&d->boosterTarget,memory_order_relaxed):1;
     if(!limiter){d->limiterGain=1;d->reductionEnvelope=0;d->boosterGain=1;}
     int spectrum=atomic_load_explicit(&d->spectrumEnabled,memory_order_acquire);
@@ -344,6 +387,25 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
             left*=1-fmaxf(0,d->currentBalance);
             right*=1+fminf(0,d->currentBalance);
         }
+        // Stereo-linked peak compressor. Hard knee, time-smoothed gain,
+        // with a 20 ms wet/dry ramp for bypass. Makeup is before the limiter.
+        float wetTarget=d->compressorEnabled?1:0;
+        d->compressorWet+=fmaxf(-d->compressorStep,fminf(d->compressorStep,wetTarget-d->compressorWet));
+        if(!limiter) d->currentMakeup=1;
+        else {
+            float makeup=d->compressorEnabled?d->compressorMakeup:1;
+            d->currentMakeup+=fmaxf(-d->compressorStep,fminf(d->compressorStep,makeup-d->currentMakeup));
+        }
+        if(d->compressorWet>0){
+            float p=fmaxf(fabsf(left),fabsf(right));
+            float desired=p>d->compressorThreshold?powf(p/d->compressorThreshold,d->compressorExponent):1;
+            float smooth=desired<d->compressorGain?d->compressorAttack:d->compressorRelease;
+            d->compressorGain=desired+smooth*(d->compressorGain-desired);
+            float reductionGain=1+d->compressorWet*(d->compressorGain-1);
+            minimumCompression=fminf(minimumCompression,reductionGain);
+            float gain=1+d->compressorWet*(d->compressorGain*d->currentMakeup-1);
+            left*=gain;right*=gain;
+        }else d->compressorGain=1;
         if(limiter){
             float bdGain=boost-d->boosterGain;
             d->boosterGain+=fmaxf(-d->boosterStep,fminf(d->boosterStep,bdGain));
@@ -364,6 +426,9 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         sum+=((double)left*left+(double)right*right)*.5;
         if(spectrum) capture(d,(left+right)*.5f);
     }
+    float compression=-20*log10f(fmaxf(1e-12f,minimumCompression));
+    d->compressorEnvelope=d->compressorEnabled?fmaxf(compression,d->compressorEnvelope*expf(-(float)ni/(float)(d->rate*.2))):0;
+    atomic_store_explicit(&d->compressorReductionDB,d->compressorEnvelope,memory_order_relaxed);
     float reduction=limiter?-20*log10f(fmaxf(1e-12f,minimumGain)):0;
     d->reductionEnvelope=limiter?fmaxf(reduction,d->reductionEnvelope*expf(-(float)ni/(float)(d->rate*.2))):0;
     atomic_store_explicit(&d->reductionDB,d->reductionEnvelope,memory_order_relaxed);

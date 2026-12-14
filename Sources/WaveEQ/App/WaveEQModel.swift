@@ -14,6 +14,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var spectrumEnabled = true
     @Published private(set) var limiter = LimiterSettings()
     @Published private(set) var stereo = StereoSettings()
+    @Published private(set) var compressor = CompressorSettings()
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
@@ -64,6 +65,8 @@ final class WaveEQModel: ObservableObject {
         spectrumEnabled = defaults.object(forKey: "waveeq.spectrumEnabled.v1") as? Bool ?? true
         limiter = Self.load(LimiterSettings.self,key: "waveeq.limiter.v1") ?? LimiterSettings()
         stereo = Self.load(StereoSettings.self,key: "waveeq.stereo.v1") ?? StereoSettings()
+        compressor = Self.load(CompressorSettings.self,key: "waveeq.compressor.v1") ?? CompressorSettings()
+        engine.setCompressor(compressor)
         engine.setStereo(stereo)
         engine.setLimiter(limiter)
         engine.setSpectrumEnabled(spectrumEnabled)
@@ -244,6 +247,15 @@ final class WaveEQModel: ObservableObject {
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
     }
+    func updateCompressor(_ next: CompressorSettings) {
+        compressor = next
+        engine.setCompressor(next)
+        save(next,key: "waveeq.compressor.v1")
+    }
+    func setCompressorEnabled(_ enabled: Bool) {
+        var next = compressor; next.enabled = enabled; updateCompressor(next)
+    }
+    func resetCompressor() { updateCompressor(CompressorSettings(enabled: compressor.enabled)) }
     func setStereoEnabled(_ enabled: Bool) {
         var next = stereo; next.enabled = enabled; updateStereo(next)
     }
