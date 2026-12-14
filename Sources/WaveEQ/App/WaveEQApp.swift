@@ -6,13 +6,11 @@ import AppKit
 struct WaveEQApp: App {
     @StateObject private var model = WaveEQModel()
     var body: some Scene {
-        WindowGroup("WaveEQ", id: "equalizer") {
-            EqualizerView(model: model)
-                .frame(minWidth: 940, idealWidth: 1280, maxWidth: .infinity,
-                       minHeight: 620, idealHeight: 820, maxHeight: .infinity)
+        Window("WaveEQ", id: "equalizer") {
+            AdaptiveConsole(model: model)
         }
         .defaultSize(width: 1280, height: 820)
-        .windowResizability(.contentSize)
+        .windowResizability(.automatic)
         MenuBarExtra("WaveEQ", systemImage: "waveform") {
             MenuControls(model: model)
         }
@@ -21,11 +19,21 @@ struct WaveEQApp: App {
 struct MenuControls: View {
     @ObservedObject var model: WaveEQModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("waveeq.window.mode.v1") private var mode: ConsoleWindowMode = .full
     var body: some View {
         Text(model.isActive ? "System audio active" : "System audio off")
         Button("Open WaveEQ") {
             openWindow(id: "equalizer")
             NSApp.activate(ignoringOtherApps: true)
+        }
+        Menu("Window layout") {
+            ForEach(ConsoleWindowMode.allCases,id: \.self) { item in
+                Button((mode == item ? "✓ " : "") + item.rawValue) {
+                    mode = item
+                    openWindow(id: "equalizer")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
         }
         Button(model.isActive ? "Disable System Audio" : "Enable System Audio") {
             if model.isActive { model.stop() } else { model.start() }

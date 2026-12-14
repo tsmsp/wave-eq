@@ -9,6 +9,8 @@ struct SpectrumDisplay: View {
     }
     @ObservedObject var store: MeterStore
     let active: Bool
+    var compact = false
+    var graphHeight: CGFloat = 156
     @AppStorage("waveeq.console.spectrumMode.v1") private var mode: Mode = .led
     @AppStorage("waveeq.console.spectrumPeakHold.v1") private var peakHold = true
     @State private var history = SpectrumHistory()
@@ -16,6 +18,7 @@ struct SpectrumDisplay: View {
     var body: some View {
         let meter = store.overview
         VStack(alignment: .leading, spacing: Console.Space.sm) {
+            if !compact {
             HStack(spacing: Console.Space.sm) {
                 Legend(active ? "Signal" : "Signal off")
                 Spacer()
@@ -33,18 +36,21 @@ struct SpectrumDisplay: View {
                     peakKey
                 }
             }
-            GraphWell(height: 156) {
+            }
+            GraphWell(height: graphHeight) {
                 Canvas { context, size in
                     draw(context,size)
                 }
             }
             .accessibilityLabel("Measured mono spectrum, " + mode.rawValue)
+            if !compact {
             HStack {
                 Legend("16 bands · Log",small: true)
                 Spacer()
                 Legend(mode == .waterfall ? "Recent 6 s · Newest top" : "0 to −60 dB",small: true)
             }
             Note("Highest measured level per band across routes, not the final output mix.")
+            }
         }
         .task(id: active) { @MainActor in
             history.reset()
@@ -67,7 +73,7 @@ struct SpectrumDisplay: View {
     }
 
     private func draw(_ context: GraphicsContext,_ size: CGSize) {
-        let plot = CGRect(x: 30,y: 9,width: max(1,size.width-38),height: max(1,size.height-27))
+        let plot = compact ? CGRect(x: 5,y: 4,width: max(1,size.width-10),height: max(1,size.height-8)) : CGRect(x: 30,y: 9,width: max(1,size.width-38),height: max(1,size.height-27))
         let count = AudioMeter.bandCount
         let levels = active ? history.levels : Array(repeating: 0.0,count: count)
         let peaks = active ? history.peaks : Array(repeating: 0.0,count: count)
@@ -98,15 +104,15 @@ struct SpectrumDisplay: View {
             line.move(to: CGPoint(x: plot.minX,y: py)); line.addLine(to: CGPoint(x: plot.maxX,y: py))
             context.stroke(line,with: .color(tick == 0 || tick == 5 ? GraphInk.gridStrong : GraphInk.grid),lineWidth: 0.75)
             let label = mode == .waterfall ? String(format: "%.1f",Double(tick)*1.2) : String(-12*tick)
-            context.scaleLabel(label,at: CGPoint(x: plot.minX-5,y: py),anchor: .trailing)
+            if !compact { context.scaleLabel(label,at: CGPoint(x: plot.minX-5,y: py),anchor: .trailing) }
         }
         for (hz,label) in [(25.0,"25"),(100.0,"100"),(1000.0,"1k"),(10000.0,"10k"),(20000.0,"20k")] {
             let x = plot.minX+CGFloat(log(hz/25)/log(20000/25))*plot.width
             var line = Path()
             line.move(to: CGPoint(x: x,y: plot.minY)); line.addLine(to: CGPoint(x: x,y: plot.maxY))
             context.stroke(line,with: .color(GraphInk.grid),lineWidth: 0.75)
-            context.scaleLabel(label,at: CGPoint(x: x,y: plot.maxY+9),
-                               anchor: hz == 25 ? .leading : hz == 20000 ? .trailing : .center)
+            if !compact { context.scaleLabel(label,at: CGPoint(x: x,y: plot.maxY+9),
+                               anchor: hz == 25 ? .leading : hz == 20000 ? .trailing : .center) }
         }
         switch mode {
         case .bars:
@@ -126,7 +132,7 @@ struct SpectrumDisplay: View {
             context.fill(fill,with: GraphInk.fill(plot.minY,plot.maxY))
             context.strokeGlow(curve)
         case .led:
-            let rows = 24
+            let rows = compact ? max(4,min(24,Int(plot.height/4))) : 24
             let pitch = plot.height/CGFloat(rows)
             for i in 0..<count {
                 let lit = Int((levels[i]*Double(rows)).rounded(.down))

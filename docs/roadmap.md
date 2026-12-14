@@ -64,3 +64,6 @@ Feature freeze after validated Bass Enhancer and Voice Clarity. Resizable deskto
 
 ## Spectrum visual refresh (0.9.7 build 26)
 Preserve the industrial Console design system. Bars, Curve, Retro LED and six-second Waterfall render the existing 16 measured logarithmic bands. Peak hold and selected mode persisted; history is bounded and ephemeral, sampled only by a visible active view. No audio processing changes; no raw samples stored. macOS and live audio QA pending.
+
+## Adaptive window layouts (0.9.7 build 27)
+Full Studio, Compact and Mini Player share one model and one native window. Layout selection in window and menu bar, optional floating level for compact modes, per-mode frame restoration, compact analyzer using the existing selected visualization. No audio engine changes. Full-screen switching and physical macOS QA pending.
