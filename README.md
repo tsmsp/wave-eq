@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.9.2 — Acoustic Spaces
+
+- Ten algorithmic room presets: Small Room, Empty Room, Living Room, Studio, Concert Hall, Cathedral, Arena, Underground, Tunnel, Vintage Plate. Room size 0–100%, decay 0.2–10 s, wet mix and damping 0–100%, pre-delay 0–100 ms. Global persisted settings; off by default. Reset restores the selected preset.
+- Four-line damped feedback delay network, stereo pre-delay, bounded feedback, preallocated rings, O(1) tail invalidation and wet ramp. Size/pre-delay changes fade to dry before restarting the network; bypass and mute discard the tail. Dry signal has no added buffering latency.
+- After EQ/stereo/exciter, before balance, compressor, booster and limiter. Per-route processing, not a final mix or measured room impulse response. Decay display is a nominal estimate.
+- Headphone Correction validation deferred at user's request. macOS build and listening tests pending.
+
 ## 0.9.1 — Headphone Correction
 
 - Import user-supplied AutoEq-style parametric text by model/measurement name; one correction per resolved hardware UID. PK and explicit-Q LSC/HSC (LS/HS aliases), up to ten enabled filters; preamp -60…0 dB, gain ±12 dB, frequency 20–20000 Hz, Q 0.2–10. Unsupported or malformed entries are rejected, not silently clamped.

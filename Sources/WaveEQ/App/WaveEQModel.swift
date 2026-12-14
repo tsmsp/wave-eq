@@ -16,6 +16,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var stereo = StereoSettings()
     @Published private(set) var compressor = CompressorSettings()
     @Published private(set) var exciter = ExciterSettings()
+    @Published private(set) var space = AcousticSpaceSettings()
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
@@ -75,6 +76,8 @@ final class WaveEQModel: ObservableObject {
         deviceProfiles = (Self.load([String:DeviceProfile].self,key: "waveeq.deviceProfiles.v1") ?? [:]).filter { !$0.key.isEmpty && $0.key == $0.value.id }
         autoDeviceProfiles = defaults.object(forKey: "waveeq.autoDeviceProfiles.v1") as? Bool ?? true
         headphoneCorrections = (Self.load([String:HeadphoneCorrection].self,key: "waveeq.headphoneCorrections.v1") ?? [:]).filter { !$0.key.isEmpty }
+        space = Self.load(AcousticSpaceSettings.self,key: "waveeq.acousticSpace.v1") ?? AcousticSpaceSettings()
+        engine.setSpace(space)
         engine.setExciter(exciter)
         engine.setCompressor(compressor)
         engine.setStereo(stereo)
@@ -357,6 +360,20 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func updateSpace(_ next: AcousticSpaceSettings) {
+        space=next
+        engine.setSpace(next)
+        save(next,key: "waveeq.acousticSpace.v1")
+    }
+    func setSpaceEnabled(_ enabled: Bool) {
+        var next=space;next.enabled=enabled;updateSpace(next)
+    }
+    func selectSpace(_ preset: AcousticSpace) {
+        var next=space;next.select(preset);updateSpace(next)
+    }
+    func resetSpace() {
+        var next=space;next.reset();updateSpace(next)
     }
     func updateExciter(_ next: ExciterSettings) {
         exciter = next

@@ -7,6 +7,7 @@
 #define FFT_N 4096u
 #define BAND_COUNT WAVEEQ_SPECTRUM_BANDS
 #define FILTER_COUNT 20
+#define SPACE_CONFIG_COUNT 11
 #define PI 3.14159265358979323846
 
 typedef struct { double b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
@@ -38,6 +39,13 @@ struct WaveEQDSP {
     float compressorThreshold, compressorExponent, compressorAttack, compressorRelease;
     float compressorMakeup, compressorGain, compressorWet, currentMakeup, compressorStep, compressorEnvelope;
     int compressorEnabled;
+    // Four feedback delay lines plus two pre-delay lines, allocated at creation.
+    float *spaceBuffer;
+    uint32_t spaceCapacity, spaceWrite, spaceAge, spaceDelay[4], spacePre;
+    float spaceDamped[4], spaceFeedback[4], spaceAlpha, spaceWet, spaceStep;
+    _Atomic uint32_t spaceVersion;
+    _Atomic float spaceConfig[SPACE_CONFIG_COUNT];
+    float spaceTarget[SPACE_CONFIG_COUNT];
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
@@ -60,6 +68,13 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     WaveEQDSP *d=calloc(1,sizeof(*d));
     if (!d) return NULL;
     d->rate=rate; d->currentLevel=1;
+    d->spaceCapacity=(uint32_t)ceil(rate*.12)+2;
+    d->spaceBuffer=calloc((size_t)d->spaceCapacity*6,sizeof(float));
+    if(!d->spaceBuffer){free(d);return NULL;}
+    d->spaceStep=1/(float)(rate*.02);
+    atomic_init(&d->spaceVersion,0);
+    for(int i=0;i<SPACE_CONFIG_COUNT;i++) atomic_init(&d->spaceConfig[i],0);
+    WaveEQDSPSetSpace(d,0,20,.4f,15,65,5);
     atomic_init(&d->level,1);
     atomic_init(&d->configVersion,0);
     d->appliedVersion=UINT32_MAX;
@@ -120,7 +135,7 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     }
     return d;
 }
-void WaveEQDSPDestroy(WaveEQDSP *d){free(d);}
+void WaveEQDSPDestroy(WaveEQDSP *d){if(d){free(d->spaceBuffer);free(d);}}
 void WaveEQDSPConfigureBiquads(WaveEQDSP *d,const double *coefficients,uint32_t count,float level){
     if(!d) return;
     if(count>FILTER_COUNT) count=FILTER_COUNT;
@@ -205,6 +220,101 @@ static float excite(WaveEQDSP *d,float sample,int channel){
     // Both the bounded harmonic residual and the dry signal reserve headroom.
     // Exact dry path at zero mix, including signals above full scale before limiter.
     return budget>0?(sample+added)/(1+budget):sample;
+}
+void WaveEQDSPSetSpace(WaveEQDSP *d,int enabled,float size,float decay,float mix,float damping,float preDelay){
+    if(!d) return;
+    size=boundCompressor(size,0,100,20);
+    decay=boundCompressor(decay,.2f,10,.4f);
+    mix=boundCompressor(mix,0,100,15);
+    damping=boundCompressor(damping,0,100,65);
+    preDelay=boundCompressor(preDelay,0,100,5);
+    const float times[4]={.0297f,.0371f,.0411f,.0531f};
+    float scale=.45f+1.55f*size/100;
+    float v[SPACE_CONFIG_COUNT]={0};
+    v[0]=enabled?mix/100:0;
+    v[1]=roundf(preDelay*.001f*(float)d->rate);
+    for(int i=0;i<4;i++){
+        uint32_t n=(uint32_t)fmaxf(1,roundf(times[i]*scale*(float)d->rate));
+        // Avoid identical/even lengths at ordinary sample rates.
+        if(!(n&1)) n++;
+        if(n>=d->spaceCapacity) n=d->spaceCapacity-1;
+        v[2+i]=(float)n;
+        v[6+i]=fminf(.999f,powf(10,-3*(float)n/((float)d->rate*decay)));
+    }
+    float cutoff=fminf((float)d->rate*.45f,18000*powf(1.0f/18,damping/100));
+    v[10]=1-expf(-2*PI*cutoff/(float)d->rate);
+    atomic_fetch_add(&d->spaceVersion,1);
+    for(int i=0;i<SPACE_CONFIG_COUNT;i++) atomic_store(&d->spaceConfig[i],v[i]);
+    atomic_fetch_add(&d->spaceVersion,1);
+}
+static void readSpace(WaveEQDSP *d){
+    uint32_t version=atomic_load(&d->spaceVersion);
+    if(version&1) return;
+    float v[SPACE_CONFIG_COUNT];
+    for(int i=0;i<SPACE_CONFIG_COUNT;i++) v[i]=atomic_load(&d->spaceConfig[i]);
+    if(version==atomic_load(&d->spaceVersion)) memcpy(d->spaceTarget,v,sizeof(v));
+}
+static void clearSpace(WaveEQDSP *d){
+    // O(1) invalidation: never clear a large ring buffer on the audio thread.
+    d->spaceAge=0;d->spaceWrite=0;
+    for(int i=0;i<4;i++) d->spaceDamped[i]=0;
+}
+static float spaceRead(WaveEQDSP *d,int line,uint32_t delay){
+    if(!delay || delay>d->spaceAge || delay>=d->spaceCapacity) return 0;
+    uint32_t pos=(d->spaceWrite+d->spaceCapacity-delay)%d->spaceCapacity;
+    return d->spaceBuffer[(size_t)line*d->spaceCapacity+pos];
+}
+static void spaceWrite(WaveEQDSP *d,int line,float value){
+    d->spaceBuffer[(size_t)line*d->spaceCapacity+d->spaceWrite]=value;
+}
+static float spaceRamp(float value,float target,float step){
+    return value+fmaxf(-step,fminf(step,target-value));
+}
+static void processSpace(WaveEQDSP *d,float *left,float *right,int mono,int muted){
+    if(muted){clearSpace(d);d->spaceWet=0;return;}
+    float *v=d->spaceTarget;
+    int changed=d->spacePre!=(uint32_t)v[1];
+    for(int i=0;i<4;i++) if(d->spaceDelay[i]!=(uint32_t)v[2+i]) changed=1;
+    // Geometry changes fade wet to dry, invalidate old tails, then fade in.
+    d->spaceWet=spaceRamp(d->spaceWet,changed?0:v[0],d->spaceStep);
+    if(d->spaceWet==0){
+        clearSpace(d);
+        if(changed){
+            d->spacePre=(uint32_t)v[1];
+            for(int i=0;i<4;i++){d->spaceDelay[i]=(uint32_t)v[2+i];d->spaceFeedback[i]=v[6+i];}
+            d->spaceAlpha=v[10];
+        }
+        return;
+    }
+    float inputL=fmaxf(-1,fminf(1,*left)),inputR=fmaxf(-1,fminf(1,*right));
+    float pl=d->spacePre?spaceRead(d,4,d->spacePre):inputL;
+    float pr=d->spacePre?spaceRead(d,5,d->spacePre):inputR;
+    spaceWrite(d,4,inputL);spaceWrite(d,5,inputR);
+    float y[4],f[4];
+    d->spaceAlpha=spaceRamp(d->spaceAlpha,v[10],d->spaceStep);
+    for(int i=0;i<4;i++){
+        d->spaceFeedback[i]=spaceRamp(d->spaceFeedback[i],v[6+i],d->spaceStep);
+        y[i]=spaceRead(d,i,d->spaceDelay[i]);
+        d->spaceDamped[i]+=d->spaceAlpha*(y[i]-d->spaceDamped[i]);
+        if(fabsf(d->spaceDamped[i])<1e-20f) d->spaceDamped[i]=0;
+        f[i]=d->spaceDamped[i]*d->spaceFeedback[i];
+    }
+    // Orthogonal Hadamard feedback, bounded gains <1 and damped high end.
+    float h[4]={.5f*(f[0]+f[1]+f[2]+f[3]),.5f*(f[0]-f[1]+f[2]-f[3]),
+                .5f*(f[0]+f[1]-f[2]-f[3]),.5f*(f[0]-f[1]-f[2]+f[3])};
+    float inject[4]={.25f*pl,.25f*pr,.25f*pl,.25f*pr};
+    for(int i=0;i<4;i++){
+        float next=h[i]+inject[i];
+        spaceWrite(d,i,isfinite(next)?fmaxf(-8,fminf(8,next)):0);
+    }
+    float wetL=.5f*(y[0]+y[1]+y[2]-y[3]);
+    float wetR=.5f*(y[0]-y[1]+y[2]+y[3]);
+    if(mono) wetL=wetR=.5f*(wetL+wetR);
+    float mix=d->spaceWet;
+    *left=(1-mix)*(*left)+mix*wetL;
+    *right=(1-mix)*(*right)+mix*wetR;
+    if(++d->spaceWrite==d->spaceCapacity) d->spaceWrite=0;
+    if(d->spaceAge<d->spaceCapacity) d->spaceAge++;
 }
 void WaveEQDSPSetCompressor(WaveEQDSP *d,int enabled,float threshold,float ratio,float attack,float release,float makeup){
     if(!d) return;
@@ -407,6 +517,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     coefficients(d);
     readCompressor(d);
     readExciter(d);
+    readSpace(d);
     float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
@@ -456,6 +567,9 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
                 }
             }
             left=excite(d,left,0);right=excite(d,right,1);
+        }
+        processSpace(d,&left,&right,co==1,d->currentLevel==0);
+        if(co==2){
             left*=1-fmaxf(0,d->currentBalance);
             right*=1+fminf(0,d->currentBalance);
         }

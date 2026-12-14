@@ -20,7 +20,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil, space: AcousticSpaceSettings = AcousticSpaceSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -57,6 +57,7 @@ final class AudioRoute {
             setStereo(stereo)
             setCompressor(compressor,makeupAllowed: false)
             setExciter(exciter)
+            setSpace(space)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -99,6 +100,10 @@ final class AudioRoute {
                 WaveEQDSPConfigure(dsp,$0.baseAddress!,safeVolume*cachedGain)
             }
         }
+    }
+    func setSpace(_ settings: AcousticSpaceSettings) {
+        let p=settings.parameters
+        if let dsp { WaveEQDSPSetSpace(dsp,settings.enabled ? 1 : 0,p.size,p.decay,p.mix,p.damping,p.preDelay) }
     }
     func setExciter(_ settings: ExciterSettings) {
         if let dsp { WaveEQDSPSetExciter(dsp,settings.enabled ? 1 : 0,settings.bass,settings.air,settings.drive) }

@@ -40,3 +40,6 @@ Audio Exciter validated by user. Stable UID-keyed snapshots, explicit save/recal
 
 ## 0.9.1 Headphone Correction
 Device Profiles validated by user. User-imported parametric corrections, exact UID association, separate bypass, strict input validation, 20 biquad capacity and independent headroom compensation. No measurement database bundled. Validate import, device switching and DSP regression on macOS. Next: native macOS integration and UX review.
+
+## 0.9.2 Acoustic Spaces
+Headphone Correction validation deferred. Ten algorithmic reverb presets, editable controls, global persistence, damped FDN and bounded realtime buffers. Validate listening, mute/bypass, limiter, device switching. Next: Echo & Delay, custom sound effects presets, native macOS integration, UI/UX review, release.

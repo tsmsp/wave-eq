@@ -15,6 +15,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.exciterExpanded") private var exciterExpanded = false
     @AppStorage("waveeq.console.deviceProfilesExpanded") private var deviceProfilesExpanded = false
     @AppStorage("waveeq.console.correctionExpanded") private var correctionExpanded = false
+    @AppStorage("waveeq.console.spaceExpanded") private var spaceExpanded = true
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -51,6 +52,10 @@ struct EqualizerView: View {
                     StudioPanel(title: "Audio Exciter",expanded: $exciterExpanded,
                                 enabled: Binding(get: { model.exciter.enabled },set: { model.setExciterEnabled($0) })) {
                         StudioExciterPanel(model: model)
+                    }
+                    StudioPanel(title: "Acoustic Spaces",expanded: $spaceExpanded,
+                                enabled: Binding(get: { model.space.enabled },set: { model.setSpaceEnabled($0) })) {
+                        StudioAcousticSpacesPanel(model: model)
                     }
                     StudioPanel(title: "Dynamics Compressor",expanded: $compressorExpanded,
                                 enabled: Binding(get: { model.compressor.enabled },set: { model.setCompressorEnabled($0) })) {
@@ -181,7 +186,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.9.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.9.2").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
