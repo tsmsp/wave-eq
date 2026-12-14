@@ -49,3 +49,6 @@ Acoustic Spaces validated by user. Six delay presets, editable time/feedback/mix
 
 ## 0.9.4 Custom Sound Presets
 Echo & Delay validated by user. Independent full sound snapshots, factory defaults, save/update/rename/duplicate/delete/favorites and versioned JSON interchange. Master, mixer, output and device profile bank unchanged; booster reset on recall. Existing DSP setters reused without stopping routes. macOS build and listening QA pending.
+
+## 0.9.5 A/B comparison and FX bypass
+Session-local A/B snapshots with outgoing edits retained. Global tonal FX bypass preserves routing, master, mixer, balance, limiter and saved settings. Booster resets and is unavailable during bypass. No realtime code changes; physical transition and macOS build QA pending.

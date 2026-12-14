@@ -5,6 +5,8 @@ import WaveEQCore
 
 @MainActor
 final class WaveEQModel: ObservableObject {
+    @Published private(set) var effectsBypassed = false
+    @Published private(set) var comparison = SoundComparison()
     @Published private(set) var settings: EQSettings
     @Published private(set) var eqMode = "Advanced"
     @Published private(set) var apps: [AudioApplication] = []
@@ -347,6 +349,20 @@ final class WaveEQModel: ObservableObject {
         }
     }
     var selectedProfile: PresetProfile? { profiles.first { $0.selectionID == selectedPresetID } }
+    func setEffectsBypassed(_ value: Bool) {
+        effectsBypassed = value
+        engine.setEffectsBypassed(value,settings: settings,volumes: volumes,master: master)
+        syncBooster()
+    }
+    func captureComparison(_ slot: SoundComparison.Slot) {
+        comparison.capture(soundSnapshot(),in: slot)
+    }
+    func selectComparison(_ slot: SoundComparison.Slot) {
+        var next = comparison
+        guard let snapshot = next.switchTo(slot,current: soundSnapshot()) else { return }
+        comparison = next
+        applySound(snapshot)
+    }
     func soundSnapshot() -> SoundSnapshot {
         var s = SoundSnapshot()
         s.graphic = eqMode == "Expert" ? (Self.load(EQSettings.self,key: "waveeq.settings.v1") ?? EQSettings()) : settings

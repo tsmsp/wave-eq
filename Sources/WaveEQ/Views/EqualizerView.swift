@@ -28,6 +28,7 @@ struct EqualizerView: View {
             header
             masterCard
                 .padding(.horizontal,10).padding(.bottom,8)
+            comparisonCard.padding(.horizontal,10).padding(.bottom,8)
             ScrollView {
                 VStack(spacing: 6) {
                     StudioPanel(title: "Sound Presets",expanded: $soundPresetsExpanded) {
@@ -103,6 +104,33 @@ struct EqualizerView: View {
         .confirmationDialog("Delete this preset?", isPresented: $showDelete) {
             Button("Delete preset", role: .destructive) { model.deleteSelectedProfile() }
         }
+    }
+    private var comparisonCard: some View {
+        VStack(alignment: .leading,spacing: 5) {
+            HStack {
+                Text("A/B COMPARISON").font(.caption2.weight(.semibold)).foregroundStyle(StudioTheme.muted)
+                Spacer()
+                Toggle("FX Bypass",isOn: Binding(get: { model.effectsBypassed },set: { model.setEffectsBypassed($0) }))
+                    .toggleStyle(.switch).controlSize(.small)
+            }
+            HStack {
+                ForEach(SoundComparison.Slot.allCases,id: \.self) { slot in
+                    Button {
+                        if model.comparison.snapshot(in: slot) == nil { model.captureComparison(slot) }
+                        else { model.selectComparison(slot) }
+                    } label: {
+                        Text(slot.rawValue + (model.comparison.active == slot ? " · Active" : model.comparison.snapshot(in: slot) == nil ? " · Empty" : ""))
+                            .frame(maxWidth: .infinity)
+                    }.tint(model.comparison.active == slot ? StudioTheme.blue : StudioTheme.muted)
+                }
+                Menu("Capture") {
+                    Button("Save current to A") { model.captureComparison(.a) }
+                    Button("Save current to B") { model.captureComparison(.b) }
+                }.fixedSize()
+            }
+            Text(model.effectsBypassed ? "FX BYPASSED · Mixer, balance and limiter remain active." : "Switch A/B to compare sounds. Empty slots capture current settings.")
+                .font(.caption2).foregroundStyle(model.effectsBypassed ? Color.orange : StudioTheme.muted)
+        }.padding(8).background(StudioTheme.rail,in: RoundedRectangle(cornerRadius: 5))
     }
     private var header: some View {
         HStack(spacing: 8) {

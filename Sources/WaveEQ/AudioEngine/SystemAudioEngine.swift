@@ -4,6 +4,29 @@ import WaveEQCore
 
 @MainActor
 final class SystemAudioEngine {
+    private(set) var effectsBypassed = false
+    private var effectiveStereo: StereoSettings { effectsBypassed ? StereoSettings() : stereo }
+    private var effectiveCompressor: CompressorSettings { effectsBypassed ? CompressorSettings() : compressor }
+    private var effectiveExciter: ExciterSettings { effectsBypassed ? ExciterSettings() : exciter }
+    private var effectiveSpace: AcousticSpaceSettings { effectsBypassed ? AcousticSpaceSettings() : space }
+    private var effectiveEcho: EchoDelaySettings { effectsBypassed ? EchoDelaySettings() : echo }
+    private var effectiveCorrection: HeadphoneCorrection? { effectsBypassed ? nil : correction }
+    private func effectiveEQ(_ settings: EQSettings) -> EQSettings {
+        effectsBypassed ? EQSettings(enabled: false) : settings
+    }
+    func setEffectsBypassed(_ value: Bool, settings: EQSettings, volumes: [String: Float], master: Float) {
+        guard value != effectsBypassed else { return }
+        setBoosterDB(0)
+        effectsBypassed = value
+        for route in routes {
+            route.setStereo(effectiveStereo)
+            route.setCompressor(effectiveCompressor,makeupAllowed: canBoost)
+            route.setExciter(effectiveExciter)
+            route.setSpace(effectiveSpace)
+            route.setEcho(effectiveEcho)
+        }
+        apply(settings,volumes: volumes,master: master)
+    }
     private var routes: [AudioRoute] = []
     private var signature: Signature?
     private var balance: Float = 0
@@ -17,7 +40,7 @@ final class SystemAudioEngine {
     private var correction: HeadphoneCorrection?
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
-        BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
+        !effectsBypassed && BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
                                 sharedOnly: routes.first?.key == "__global")
     }
     private struct Signature: Equatable {
@@ -47,7 +70,7 @@ final class SystemAudioEngine {
             try HAL.validateOutput(output)
             // A topology change requires explicit re-enabling of amplification.
             setBoosterDB(0)
-            for route in routes { route.setCompressor(compressor,makeupAllowed: false) }
+            for route in routes { route.setCompressor(effectiveCompressor,makeupAllowed: false) }
             let sameOutput = signature?.output == output && signature?.rate == rate
             if !sameOutput { stop() }
             // Remove the old global tap before changing exclusions; never overlap taps.
@@ -61,12 +84,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space, echo: echo))
+                                         settings: effectiveEQ(settings), volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
-                                             settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space, echo: echo))
+                                             settings: effectiveEQ(settings), volume: master*(volumes[key] ?? 1),
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho))
             }
             signature = next
             applyCompressor()
@@ -78,24 +101,24 @@ final class SystemAudioEngine {
     }
     func apply(_ settings: EQSettings, volumes: [String: Float], master: Float) {
         for route in routes {
-            route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)), correction: correction)
+            route.configure(effectiveEQ(settings), volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)), correction: effectiveCorrection)
         }
     }
     func setCorrection(_ value: HeadphoneCorrection?) { correction = value }
     private func applyCompressor() {
-        for route in routes { route.setCompressor(compressor,makeupAllowed: canBoost) }
+        for route in routes { route.setCompressor(effectiveCompressor,makeupAllowed: canBoost) }
     }
     func setEcho(_ settings: EchoDelaySettings) {
         echo=settings
-        for route in routes { route.setEcho(settings) }
+        for route in routes { route.setEcho(effectiveEcho) }
     }
     func setSpace(_ settings: AcousticSpaceSettings) {
         space=settings
-        for route in routes { route.setSpace(settings) }
+        for route in routes { route.setSpace(effectiveSpace) }
     }
     func setExciter(_ settings: ExciterSettings) {
         exciter = settings
-        for route in routes { route.setExciter(settings) }
+        for route in routes { route.setExciter(effectiveExciter) }
     }
     func setCompressor(_ settings: CompressorSettings) {
         compressor = settings
@@ -103,14 +126,14 @@ final class SystemAudioEngine {
     }
     func setStereo(_ settings: StereoSettings) {
         stereo = settings
-        for route in routes { route.setStereo(settings) }
+        for route in routes { route.setStereo(effectiveStereo) }
     }
     func setBalance(_ value: Float) {
         balance = value
         for route in routes { route.setBalance(value) }
     }
     func setBoosterDB(_ value: Float) {
-        boosterDB = BoosterPolicy.effectiveDB(value,limiterEnabled: limiter.enabled,routeCount: routes.count,
+        boosterDB = BoosterPolicy.effectiveDB(effectsBypassed ? 0 : value,limiterEnabled: limiter.enabled,routeCount: routes.count,
                                              sharedOnly: routes.first?.key == "__global")
         for route in routes { route.setBoosterDB(boosterDB) }
     }
