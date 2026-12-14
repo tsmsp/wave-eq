@@ -20,6 +20,8 @@ void WaveEQDSPSetCompressor(WaveEQDSP *dsp,int enabled,float threshold,float rat
 float WaveEQDSPCompressorReductionDB(WaveEQDSP *dsp);
 // Algorithmic reverb: size, mix and damping in percent; decay seconds; pre-delay ms.
 void WaveEQDSPSetSpace(WaveEQDSP *dsp,int enabled,float size,float decay,float mix,float damping,float preDelay);
+// Echo: time in ms, feedback/mix/damping in percent, optional ping-pong.
+void WaveEQDSPSetEcho(WaveEQDSP *dsp,int enabled,float time,float feedback,float mix,float damping,int pingPong);
 void WaveEQDSPSetLimiter(WaveEQDSP *dsp, int enabled, float ceiling);
 float WaveEQDSPGainReductionDB(WaveEQDSP *dsp);
 void WaveEQDSPSetBoosterDB(WaveEQDSP *dsp, float db);

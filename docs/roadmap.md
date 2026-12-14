@@ -43,3 +43,6 @@ Device Profiles validated by user. User-imported parametric corrections, exact U
 
 ## 0.9.2 Acoustic Spaces
 Headphone Correction validation deferred. Ten algorithmic reverb presets, editable controls, global persistence, damped FDN and bounded realtime buffers. Validate listening, mute/bypass, limiter, device switching. Next: Echo & Delay, custom sound effects presets, native macOS integration, UI/UX review, release.
+
+## 0.9.3 Echo & Delay
+Acoustic Spaces validated by user. Six delay presets, editable time/feedback/mix/damping, ping-pong, bounded preallocated stereo rings, independent global persistence. Headphone Correction validation remains deferred. Next: custom sound effects presets, native macOS integration, UI/UX review and release. macOS QA pending.

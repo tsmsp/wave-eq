@@ -13,6 +13,7 @@ final class SystemAudioEngine {
     private var compressor = CompressorSettings()
     private var exciter = ExciterSettings()
     private var space = AcousticSpaceSettings()
+    private var echo = EchoDelaySettings()
     private var correction: HeadphoneCorrection?
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
@@ -60,12 +61,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space, echo: echo))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction, space: space, echo: echo))
             }
             signature = next
             applyCompressor()
@@ -83,6 +84,10 @@ final class SystemAudioEngine {
     func setCorrection(_ value: HeadphoneCorrection?) { correction = value }
     private func applyCompressor() {
         for route in routes { route.setCompressor(compressor,makeupAllowed: canBoost) }
+    }
+    func setEcho(_ settings: EchoDelaySettings) {
+        echo=settings
+        for route in routes { route.setEcho(settings) }
     }
     func setSpace(_ settings: AcousticSpaceSettings) {
         space=settings

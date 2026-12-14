@@ -8,6 +8,7 @@
 #define BAND_COUNT WAVEEQ_SPECTRUM_BANDS
 #define FILTER_COUNT 20
 #define SPACE_CONFIG_COUNT 11
+#define ECHO_CONFIG_COUNT 5
 #define PI 3.14159265358979323846
 
 typedef struct { double b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
@@ -46,6 +47,14 @@ struct WaveEQDSP {
     _Atomic uint32_t spaceVersion;
     _Atomic float spaceConfig[SPACE_CONFIG_COUNT];
     float spaceTarget[SPACE_CONFIG_COUNT];
+    // Preallocated stereo echo rings; age invalidates stale samples in O(1).
+    float *echoBuffer;
+    uint32_t echoCapacity,echoWrite,echoAge,echoDelay;
+    int echoPingPong;
+    float echoWet,echoFeedback,echoAlpha,echoDamped[2];
+    _Atomic uint32_t echoVersion;
+    _Atomic float echoConfig[ECHO_CONFIG_COUNT];
+    float echoTarget[ECHO_CONFIG_COUNT];
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
@@ -71,6 +80,12 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->spaceCapacity=(uint32_t)ceil(rate*.12)+2;
     d->spaceBuffer=calloc((size_t)d->spaceCapacity*6,sizeof(float));
     if(!d->spaceBuffer){free(d);return NULL;}
+    d->echoCapacity=(uint32_t)ceil(rate)+2;
+    d->echoBuffer=calloc((size_t)d->echoCapacity*2,sizeof(float));
+    if(!d->echoBuffer){free(d->spaceBuffer);free(d);return NULL;}
+    atomic_init(&d->echoVersion,0);
+    for(int i=0;i<ECHO_CONFIG_COUNT;i++) atomic_init(&d->echoConfig[i],0);
+    WaveEQDSPSetEcho(d,0,100,0,22,20,0);
     d->spaceStep=1/(float)(rate*.02);
     atomic_init(&d->spaceVersion,0);
     for(int i=0;i<SPACE_CONFIG_COUNT;i++) atomic_init(&d->spaceConfig[i],0);
@@ -135,7 +150,7 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     }
     return d;
 }
-void WaveEQDSPDestroy(WaveEQDSP *d){if(d){free(d->spaceBuffer);free(d);}}
+void WaveEQDSPDestroy(WaveEQDSP *d){if(d){free(d->echoBuffer);free(d->spaceBuffer);free(d);}}
 void WaveEQDSPConfigureBiquads(WaveEQDSP *d,const double *coefficients,uint32_t count,float level){
     if(!d) return;
     if(count>FILTER_COUNT) count=FILTER_COUNT;
@@ -315,6 +330,67 @@ static void processSpace(WaveEQDSP *d,float *left,float *right,int mono,int mute
     *right=(1-mix)*(*right)+mix*wetR;
     if(++d->spaceWrite==d->spaceCapacity) d->spaceWrite=0;
     if(d->spaceAge<d->spaceCapacity) d->spaceAge++;
+}
+void WaveEQDSPSetEcho(WaveEQDSP *d,int enabled,float time,float feedback,float mix,float damping,int pingPong){
+    if(!d) return;
+    time=boundCompressor(time,20,1000,100);
+    feedback=boundCompressor(feedback,0,80,0);
+    mix=boundCompressor(mix,0,100,22);
+    damping=boundCompressor(damping,0,100,20);
+    float cutoff=fminf((float)d->rate*.45f,18000*powf(1.0f/24,damping/100));
+    float alpha=damping==0?1:1-expf(-2*PI*cutoff/(float)d->rate);
+    float v[ECHO_CONFIG_COUNT]={enabled?mix/100:0,roundf(time*.001f*(float)d->rate),feedback/100,alpha,pingPong?1:0};
+    atomic_fetch_add(&d->echoVersion,1);
+    for(int i=0;i<ECHO_CONFIG_COUNT;i++) atomic_store(&d->echoConfig[i],v[i]);
+    atomic_fetch_add(&d->echoVersion,1);
+}
+static void readEcho(WaveEQDSP *d){
+    uint32_t version=atomic_load(&d->echoVersion);
+    if(version&1) return;
+    float v[ECHO_CONFIG_COUNT];
+    for(int i=0;i<ECHO_CONFIG_COUNT;i++) v[i]=atomic_load(&d->echoConfig[i]);
+    if(version==atomic_load(&d->echoVersion)) memcpy(d->echoTarget,v,sizeof(v));
+}
+static void clearEcho(WaveEQDSP *d){
+    d->echoAge=0;d->echoWrite=0;d->echoDamped[0]=d->echoDamped[1]=0;
+}
+static void processEcho(WaveEQDSP *d,float *left,float *right,int mono,int muted){
+    if(muted){clearEcho(d);d->echoWet=0;return;}
+    float *v=d->echoTarget;
+    uint32_t delay=(uint32_t)v[1];
+    int pingPong=!mono && v[4]!=0;
+    int changed=d->echoDelay!=delay || d->echoPingPong!=pingPong;
+    d->echoWet=spaceRamp(d->echoWet,changed?0:v[0],d->spaceStep);
+    if(d->echoWet==0){
+        clearEcho(d);
+        d->echoDelay=delay;d->echoPingPong=pingPong;
+        d->echoFeedback=v[2];d->echoAlpha=v[3];
+        return;
+    }
+    d->echoFeedback=spaceRamp(d->echoFeedback,v[2],d->spaceStep);
+    d->echoAlpha=spaceRamp(d->echoAlpha,v[3],d->spaceStep);
+    float y[2]={0,0};
+    if(d->echoDelay && d->echoDelay<=d->echoAge && d->echoDelay<d->echoCapacity){
+        uint32_t p=(d->echoWrite+d->echoCapacity-d->echoDelay)%d->echoCapacity;
+        y[0]=d->echoBuffer[p];y[1]=d->echoBuffer[d->echoCapacity+p];
+    }
+    for(int i=0;i<2;i++){
+        d->echoDamped[i]+=d->echoAlpha*(y[i]-d->echoDamped[i]);
+        if(fabsf(d->echoDamped[i])<1e-20f) d->echoDamped[i]=0;
+    }
+    float l=fmaxf(-1,fminf(1,*left)),r=fmaxf(-1,fminf(1,*right));
+    float f=d->echoFeedback;
+    // Centered injection into the left line makes repeats alternate even for mono music.
+    float a=d->echoPingPong?.5f*(l+r)+f*d->echoDamped[1]:l+f*d->echoDamped[0];
+    float b=d->echoPingPong?f*d->echoDamped[0]:r+f*d->echoDamped[1];
+    d->echoBuffer[d->echoWrite]=isfinite(a)?fmaxf(-5,fminf(5,a)):0;
+    d->echoBuffer[d->echoCapacity+d->echoWrite]=isfinite(b)?fmaxf(-5,fminf(5,b)):0;
+    if(++d->echoWrite==d->echoCapacity) d->echoWrite=0;
+    if(d->echoAge<d->echoCapacity) d->echoAge++;
+    // Feedback-compensated wet path: reserve headroom for repeated echoes.
+    float wet=d->echoWet, scale=wet*(1-f);
+    *left=(1-wet)*(*left)+scale*y[0];
+    *right=(1-wet)*(*right)+scale*y[1];
 }
 void WaveEQDSPSetCompressor(WaveEQDSP *d,int enabled,float threshold,float ratio,float attack,float release,float makeup){
     if(!d) return;
@@ -518,6 +594,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     readCompressor(d);
     readExciter(d);
     readSpace(d);
+    readEcho(d);
     float target=d->renderTarget;
     float step=1.0f/(float)(d->rate*.008);
     float targetBalance=atomic_load_explicit(&d->balance,memory_order_relaxed);
@@ -569,6 +646,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
             left=excite(d,left,0);right=excite(d,right,1);
         }
         processSpace(d,&left,&right,co==1,d->currentLevel==0);
+        processEcho(d,&left,&right,co==1,d->currentLevel==0);
         if(co==2){
             left*=1-fmaxf(0,d->currentBalance);
             right*=1+fminf(0,d->currentBalance);

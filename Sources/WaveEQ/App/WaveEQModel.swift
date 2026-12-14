@@ -17,6 +17,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var compressor = CompressorSettings()
     @Published private(set) var exciter = ExciterSettings()
     @Published private(set) var space = AcousticSpaceSettings()
+    @Published private(set) var echo = EchoDelaySettings()
     @Published private(set) var boosterDB: Float = 0
     @Published private(set) var boosterAvailable = false
     let meterStore = MeterStore()
@@ -77,6 +78,8 @@ final class WaveEQModel: ObservableObject {
         autoDeviceProfiles = defaults.object(forKey: "waveeq.autoDeviceProfiles.v1") as? Bool ?? true
         headphoneCorrections = (Self.load([String:HeadphoneCorrection].self,key: "waveeq.headphoneCorrections.v1") ?? [:]).filter { !$0.key.isEmpty }
         space = Self.load(AcousticSpaceSettings.self,key: "waveeq.acousticSpace.v1") ?? AcousticSpaceSettings()
+        echo = Self.load(EchoDelaySettings.self,key: "waveeq.echoDelay.v1") ?? EchoDelaySettings()
+        engine.setEcho(echo)
         engine.setSpace(space)
         engine.setExciter(exciter)
         engine.setCompressor(compressor)
@@ -360,6 +363,20 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func updateEcho(_ next: EchoDelaySettings) {
+        echo=next
+        engine.setEcho(next)
+        save(next,key: "waveeq.echoDelay.v1")
+    }
+    func setEchoEnabled(_ enabled: Bool) {
+        var next=echo;next.enabled=enabled;updateEcho(next)
+    }
+    func selectEcho(_ preset: EchoPreset) {
+        var next=echo;next.select(preset);updateEcho(next)
+    }
+    func resetEcho() {
+        var next=echo;next.reset();updateEcho(next)
     }
     func updateSpace(_ next: AcousticSpaceSettings) {
         space=next

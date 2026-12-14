@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.9.3 — Echo & Delay
+
+- Six presets: Slapback, Tape Echo, Digital Delay, Ping Pong, Long Echo, Dub Echo. Delay 20–1000 ms, feedback 0–80%, wet mix and damping 0–100%, stereo ping-pong option. Global persisted settings, off by default; reset restores selected preset.
+- Two preallocated delay rings, bounded feedback, feedback low-pass and compensated wet level. Delay time or ping-pong changes fade wet to dry before discarding old tails. Bypass and mute invalidate history in O(1); dry path has no added buffer latency.
+- Independent of Acoustic Spaces, after reverb and before balance/compressor/booster/limiter. Ping-pong injects a centered wet signal into alternating stereo repeats; mono output uses ordinary delay. Tape preset is a filtered delay, not physical tape modeling.
+- Per-route processing, not final-mix protection. Added offline tests; macOS build and listening verification pending.
+
 ## 0.9.2 — Acoustic Spaces
 
 - Ten algorithmic room presets: Small Room, Empty Room, Living Room, Studio, Concert Hall, Cathedral, Arena, Underground, Tunnel, Vintage Plate. Room size 0–100%, decay 0.2–10 s, wet mix and damping 0–100%, pre-delay 0–100 ms. Global persisted settings; off by default. Reset restores the selected preset.
