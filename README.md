@@ -2,6 +2,14 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.9.1 — Headphone Correction
+
+- Import user-supplied AutoEq-style parametric text by model/measurement name; one correction per resolved hardware UID. PK and explicit-Q LSC/HSC (LS/HS aliases), up to ten enabled filters; preamp -60…0 dB, gain ±12 dB, frequency 20–20000 Hz, Q 0.2–10. Unsupported or malformed entries are rejected, not silently clamped.
+- Local storage of original text, independent enable/bypass and delete; imports disabled by default. No bundled measurements or automatic model matching. Obtain the correct model/measurement from https://autoeq.app or another trusted source.
+- Twenty biquad slots allow ten correction filters plus ten tone filters (or six Expert filters). Existing tone modes and presets remain independent. Imported preamp and independent estimated headroom attenuation protect the correction cascade; no transient/final-mix guarantee.
+- Correction automatically follows its exact output UID even if Device Profiles auto recall is disabled. Switching between corrected outputs can briefly interrupt playback. No changes to macOS default output.
+- Tests added; macOS build/listening verification pending.
+
 ## 0.9.0 — Device Profiles
 
 - Explicit save/update/recall/delete per stable Core Audio output UID. Auto recall on resolved output change (including system default and fallback), enabled by default. No writes to macOS device defaults.

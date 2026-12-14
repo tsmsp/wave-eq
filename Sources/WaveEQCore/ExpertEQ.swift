@@ -56,7 +56,7 @@ public enum ExpertEQ {
     public static func supported(_ band: ExpertBand,sampleRate: Double) -> Bool {
         sampleRate.isFinite && sampleRate >= 8000 && sampleRate <= 384000 && band.frequency < sampleRate*0.45
     }
-    public static func coefficients(_ band: ExpertBand,sampleRate: Double) -> ExpertBiquad {
+    public static func coefficients(_ band: ExpertBand,sampleRate: Double,shelfUsesQ: Bool = false) -> ExpertBiquad {
         guard band.enabled,supported(band,sampleRate: sampleRate) else { return .identity }
         if band.type.usesGain && abs(band.gain)<0.001 { return .identity }
         let w = 2*Double.pi*band.frequency/sampleRate
@@ -77,11 +77,11 @@ public enum ExpertEQ {
             a0=1+alpha; a1=b1; a2=1-alpha
         case .lowShelf:
             // RBJ shelf slope S = 1; Q is not a shelf parameter.
-            let beta = sqrt(2*a)*s
+            let beta = shelfUsesQ ? 2*sqrt(a)*alpha : sqrt(2*a)*s
             b0=a*((a+1)-(a-1)*c+beta); b1=2*a*((a-1)-(a+1)*c); b2=a*((a+1)-(a-1)*c-beta)
             a0=(a+1)+(a-1)*c+beta; a1 = -2*((a-1)+(a+1)*c); a2=(a+1)+(a-1)*c-beta
         case .highShelf:
-            let beta = sqrt(2*a)*s
+            let beta = shelfUsesQ ? 2*sqrt(a)*alpha : sqrt(2*a)*s
             b0=a*((a+1)+(a-1)*c+beta); b1 = -2*a*((a-1)+(a+1)*c); b2=a*((a+1)+(a-1)*c-beta)
             a0=(a+1)-(a-1)*c+beta; a1=2*((a-1)-(a+1)*c); a2=(a+1)-(a-1)*c-beta
         }

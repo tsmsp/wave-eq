@@ -12,6 +12,7 @@ final class SystemAudioEngine {
     private var stereo = StereoSettings()
     private var compressor = CompressorSettings()
     private var exciter = ExciterSettings()
+    private var correction: HeadphoneCorrection?
     private(set) var boosterDB: Float = 0
     var canBoost: Bool {
         BoosterPolicy.available(limiterEnabled: limiter.enabled,routeCount: routes.count,
@@ -58,12 +59,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter))
+                                         settings: settings, volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: settings, volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: stereo, compressor: compressor, exciter: exciter, correction: correction))
             }
             signature = next
             applyCompressor()
@@ -75,9 +76,10 @@ final class SystemAudioEngine {
     }
     func apply(_ settings: EQSettings, volumes: [String: Float], master: Float) {
         for route in routes {
-            route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)))
+            route.configure(settings, volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)), correction: correction)
         }
     }
+    func setCorrection(_ value: HeadphoneCorrection?) { correction = value }
     private func applyCompressor() {
         for route in routes { route.setCompressor(compressor,makeupAllowed: canBoost) }
     }

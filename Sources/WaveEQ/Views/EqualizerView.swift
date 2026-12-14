@@ -14,6 +14,7 @@ struct EqualizerView: View {
     @AppStorage("waveeq.console.compressorExpanded") private var compressorExpanded = true
     @AppStorage("waveeq.console.exciterExpanded") private var exciterExpanded = false
     @AppStorage("waveeq.console.deviceProfilesExpanded") private var deviceProfilesExpanded = false
+    @AppStorage("waveeq.console.correctionExpanded") private var correctionExpanded = false
     @State private var showSave = false
     @State private var showDelete = false
     @State private var presetName = ""
@@ -37,6 +38,9 @@ struct EqualizerView: View {
                         } else {
                             Text("Spectrum analysis off").font(.caption).foregroundStyle(StudioTheme.muted)
                         }
+                    }
+                    StudioPanel(title: "Headphone Correction",expanded: $correctionExpanded) {
+                        StudioHeadphoneCorrectionPanel(model: model)
                     }
                     StudioPanel(title: "Equalizer",expanded: $eqExpanded,
                                 enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
@@ -177,7 +181,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.9.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.9.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {

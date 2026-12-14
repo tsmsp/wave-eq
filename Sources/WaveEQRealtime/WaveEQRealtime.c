@@ -6,22 +6,23 @@
 
 #define FFT_N 4096u
 #define BAND_COUNT WAVEEQ_SPECTRUM_BANDS
+#define FILTER_COUNT 20
 #define PI 3.14159265358979323846
 
 typedef struct { double b0,b1,b2,a1,a2,z1[2],z2[2]; } Filter;
 typedef struct { float low, band1, band2, dc, output; } ExciterState;
 struct WaveEQDSP {
     double rate;
-    _Atomic double config[50];
+    _Atomic double config[FILTER_COUNT*5];
     _Atomic float level;
     _Atomic uint32_t configVersion;
     uint32_t appliedVersion, fadeRemaining, fadeLength;
     float renderTarget;
-    Filter oldFilter[10];
+    Filter oldFilter[FILTER_COUNT];
     _Atomic uint32_t frames;
     _Atomic int fault;
     float currentLevel;
-    Filter filter[10];
+    Filter filter[FILTER_COUNT];
     _Atomic float balance, peak, rms;
     float currentBalance, peakEnvelope, rmsPower;
     _Atomic float stereoWidth, stereoCrossfeed;
@@ -113,7 +114,7 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
         d->twiddleReal[i]=cosf(-2*PI*i/FFT_N);
         d->twiddleImag[i]=sinf(-2*PI*i/FFT_N);
     }
-    for(int i=0;i<10;i++) {
+    for(int i=0;i<FILTER_COUNT;i++) {
         for(int j=0;j<5;j++) atomic_init(&d->config[i*5+j],j==0?1:0);
         d->filter[i].b0=1;
     }
@@ -122,10 +123,10 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
 void WaveEQDSPDestroy(WaveEQDSP *d){free(d);}
 void WaveEQDSPConfigureBiquads(WaveEQDSP *d,const double *coefficients,uint32_t count,float level){
     if(!d) return;
-    if(count>10) count=10;
+    if(count>FILTER_COUNT) count=FILTER_COUNT;
     // Single non-RT writer; atomic snapshot, with bounded reader retry (one attempt).
     atomic_fetch_add(&d->configVersion,1);
-    for(uint32_t i=0;i<10;i++){
+    for(uint32_t i=0;i<FILTER_COUNT;i++){
         double v[5]={1,0,0,0,0};
         if(coefficients && i<count){
             const double *p=coefficients+i*5;
@@ -328,13 +329,13 @@ static void coefficients(WaveEQDSP *d){
     if(d->fadeRemaining) return;
     uint32_t version=atomic_load(&d->configVersion);
     if((version&1)||version==d->appliedVersion) return;
-    double v[50];
-    for(int i=0;i<50;i++) v[i]=atomic_load(&d->config[i]);
+    double v[FILTER_COUNT*5];
+    for(int i=0;i<FILTER_COUNT*5;i++) v[i]=atomic_load(&d->config[i]);
     float level=atomic_load(&d->level);
     if(version!=atomic_load(&d->configVersion)) return;
     int changed=0;
     memcpy(d->oldFilter,d->filter,sizeof(d->filter));
-    for(int i=0;i<10;i++){
+    for(int i=0;i<FILTER_COUNT;i++){
         Filter *f=&d->filter[i]; double *p=v+i*5;
         if(f->b0==p[0] && f->b1==p[1] && f->b2==p[2] && f->a1==p[3] && f->a2==p[4]) continue;
         *f=(Filter){.b0=p[0],.b1=p[1],.b2=p[2],.a1=p[3],.a2=p[4]};
@@ -369,8 +370,9 @@ static void writeSample(AudioBufferList *b,uint32_t f,int ch,float x){
 }
 static double runFilters(Filter *filters,double x,int ch){
     if(!isfinite(x)) x=0;
-    for(int i=0;i<10;i++){
+    for(int i=0;i<FILTER_COUNT;i++){
         Filter *f=&filters[i];
+        if(f->b0==1 && f->b1==0 && f->b2==0 && f->a1==0 && f->a2==0) continue;
         double y=f->b0*x+f->z1[ch];
         f->z1[ch]=f->b1*x-f->a1*y+f->z2[ch];
         f->z2[ch]=f->b2*x-f->a2*y;

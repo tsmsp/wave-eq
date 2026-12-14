@@ -29,6 +29,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var currentOutputUID: String?
     @Published private(set) var deviceProfiles: [String:DeviceProfile] = [:]
     @Published private(set) var autoDeviceProfiles = true
+    @Published private(set) var headphoneCorrections: [String:HeadphoneCorrection] = [:]
     @Published private(set) var defaultOutputName = "Default output"
     @Published private(set) var outputWarning: String?
     @Published private(set) var message = "Enable system audio to begin."
@@ -73,6 +74,7 @@ final class WaveEQModel: ObservableObject {
         exciter = Self.load(ExciterSettings.self,key: "waveeq.exciter.v1") ?? ExciterSettings()
         deviceProfiles = (Self.load([String:DeviceProfile].self,key: "waveeq.deviceProfiles.v1") ?? [:]).filter { !$0.key.isEmpty && $0.key == $0.value.id }
         autoDeviceProfiles = defaults.object(forKey: "waveeq.autoDeviceProfiles.v1") as? Bool ?? true
+        headphoneCorrections = (Self.load([String:HeadphoneCorrection].self,key: "waveeq.headphoneCorrections.v1") ?? [:]).filter { !$0.key.isEmpty }
         engine.setExciter(exciter)
         engine.setCompressor(compressor)
         engine.setStereo(stereo)
@@ -144,6 +146,7 @@ final class WaveEQModel: ObservableObject {
         } catch {
             engine.stop()
             currentOutputUID = nil
+            engine.setCorrection(nil)
             isActive = false
             meterStore.update([:])
             hasError = true
@@ -161,13 +164,45 @@ final class WaveEQModel: ObservableObject {
         let uid = raw.flatMap { $0.isEmpty ? nil : $0 }
         guard uid != currentOutputUID else { return }
         let previous = currentOutputUID
+        let oldCorrection=HeadphoneCorrection.active(uid: previous,profiles: headphoneCorrections)
+        let newCorrection=HeadphoneCorrection.active(uid: uid,profiles: headphoneCorrections)
+        // Never send a new device's correction to the previous route.
+        if oldCorrection != nil || newCorrection != nil { engine.stop() }
         currentOutputUID = uid
+        engine.setCorrection(newCorrection)
         if let recall = DeviceProfileRecall.resolve(uid: uid,previousUID: previous,automatic: autoDeviceProfiles,profiles: deviceProfiles) {
             // Stop the previous route before changing its processing parameters.
             // Reconcile creates the new output using the recalled configuration.
             engine.stop()
             applyDeviceSettings(recall)
         }
+    }
+    var currentCorrection: HeadphoneCorrection? {
+        currentOutputUID.flatMap { headphoneCorrections[$0] }
+    }
+    func importCorrection(name: String,source: String,uid: String) throws {
+        guard uid==currentOutputUID else { throw CorrectionImportError.invalid("Output changed. Reopen the import for the intended device.") }
+        let profile=try HeadphoneCorrection(name: name,source: source)
+        headphoneCorrections[uid]=profile
+        updateCorrection()
+    }
+    func setCorrectionEnabled(_ enabled: Bool) {
+        guard let uid=currentOutputUID,var profile=headphoneCorrections[uid] else { return }
+        profile.enabled=enabled
+        headphoneCorrections[uid]=profile
+        updateCorrection()
+    }
+    func deleteCorrection(uid: String) {
+        guard uid==currentOutputUID else { return }
+        headphoneCorrections.removeValue(forKey: uid)
+        updateCorrection()
+    }
+    private func updateCorrection() {
+        engine.setBoosterDB(0)
+        engine.setCorrection(HeadphoneCorrection.active(uid: currentOutputUID,profiles: headphoneCorrections))
+        engine.apply(settings,volumes: volumes,master: master)
+        save(headphoneCorrections,key: "waveeq.headphoneCorrections.v1")
+        syncBooster()
     }
     func setAutoDeviceProfiles(_ enabled: Bool) {
         guard enabled != autoDeviceProfiles else { return }

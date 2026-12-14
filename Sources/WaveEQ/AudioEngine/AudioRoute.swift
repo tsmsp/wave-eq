@@ -12,6 +12,7 @@ final class AudioRoute {
     private var started = false
     private var sampleRate = 48000.0
     private var cachedGainSettings: EQSettings?
+    private var cachedCorrection: HeadphoneCorrection?
     private var cachedGain: Float = 1
     private var cachedBiquads: [Double] = []
     private var cachedVolume: Float?
@@ -19,7 +20,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -49,7 +50,7 @@ final class AudioRoute {
             guard let context = WaveEQDSPCreate(rate) else { throw AudioFailure.unsupported("Could not initialize audio processing.") }
             dsp = context
             sampleRate = rate
-            configure(settings, volume: volume)
+            configure(settings, volume: volume, correction: correction)
             setBalance(balance)
             setSpectrumEnabled(spectrumEnabled)
             setLimiter(limiter)
@@ -64,18 +65,30 @@ final class AudioRoute {
             throw AudioFailure.unsupported("Route \(key): \(error.localizedDescription)")
         }
     }
-    func configure(_ settings: EQSettings, volume: Float) {
+    func configure(_ settings: EQSettings, volume: Float, correction: HeadphoneCorrection? = nil) {
         guard let dsp else { return }
-        let changed = cachedGainSettings != settings
+        let changed = cachedGainSettings != settings || cachedCorrection != correction
         let safeVolume = min(1,max(0,volume))
         guard changed || cachedVolume != safeVolume else { return }
         if changed {
             cachedGain = SmartGain.processingGain(settings: settings,sampleRate: sampleRate)
-            cachedBiquads = settings.expertBands?.flatMap { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate).values : ExpertBiquad.identity.values } ?? []
+            let toneBands = settings.expertBands ?? zip(EQSettings.frequencies,settings.gains).map {
+                ExpertBand(frequency: Double($0.0),gain: Double($0.1))
+            }
+            if let correction,correction.enabled {
+                let correctionFilters=correction.filters(sampleRate: sampleRate)
+                let toneFilters=toneBands.map { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate) : .identity }
+                // Fixed slots preserve the tone/correction ordering and support both EQ banks.
+                cachedBiquads=(correctionFilters + Array(repeating: ExpertBiquad.identity,count: 10-correctionFilters.count) + toneFilters).flatMap { $0.values }
+                cachedGain *= correction.processingGain(sampleRate: sampleRate)
+            } else {
+                cachedBiquads = settings.expertBands?.flatMap { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate).values : ExpertBiquad.identity.values } ?? []
+            }
             cachedGainSettings = settings
+            cachedCorrection = correction
         }
         cachedVolume = safeVolume
-        if settings.expertBands != nil {
+        if settings.expertBands != nil || correction?.enabled == true {
             let count = UInt32(cachedBiquads.count/5)
             cachedBiquads.withUnsafeBufferPointer {
                 WaveEQDSPConfigureBiquads(dsp,$0.baseAddress,count,safeVolume*cachedGain)

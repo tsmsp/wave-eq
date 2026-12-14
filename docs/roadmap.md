@@ -37,3 +37,6 @@ Dynamics Compressor validated by user. Optional bass/air parallel harmonic synth
 
 ## 0.9.0 Device Profiles
 Audio Exciter validated by user. Stable UID-keyed snapshots, explicit save/recall/update/delete and optional auto recall on actual output change. Both EQ banks and sound effects stored; global volumes and limiter unchanged; positive makeup and booster excluded. Unprofiled outputs use neutral sound when auto recall is active and the bank is nonempty. Validate same-name devices, fallback and persistence on macOS. Next: headphone correction.
+
+## 0.9.1 Headphone Correction
+Device Profiles validated by user. User-imported parametric corrections, exact UID association, separate bypass, strict input validation, 20 biquad capacity and independent headroom compensation. No measurement database bundled. Validate import, device switching and DSP regression on macOS. Next: native macOS integration and UX review.
