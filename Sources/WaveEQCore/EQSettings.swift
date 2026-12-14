@@ -47,6 +47,7 @@ public struct EQSettings: Codable, Equatable, Sendable {
 
 public enum EQPreset: String, CaseIterable, Identifiable, Sendable {
     case flat = "Flat", bass = "Bass Boost", rock = "Rock", jazz = "Jazz", vocal = "Vocal"
+    case bassReduction = "Bass Reduction", treble = "Treble Boost", acoustic = "Acoustic", electronic = "Electronic", classical = "Classical", pop = "Pop", cinema = "Cinema", podcast = "Podcast"
     public var id: String { rawValue }
     public var gains: [Float] {
         switch self {
@@ -55,6 +56,14 @@ public enum EQPreset: String, CaseIterable, Identifiable, Sendable {
         case .rock: return [4, 3, 2, -1, -2, 0, 2, 3, 3, 2]
         case .jazz: return [3, 2, 1, 0, -1, 0, 1, 2, 3, 3]
         case .vocal: return [-3, -2, -1, 0, 1, 3, 4, 2, 0, -1]
+        case .bassReduction: return [-6,-5,-3,-1,0,0,0,0,0,0]
+        case .treble: return [0,0,0,0,0,0,1,2,4,5]
+        case .acoustic: return [3,2,1,1,0,1,2,3,2,1]
+        case .electronic: return [5,4,2,0,-2,0,1,3,4,3]
+        case .classical: return [3,2,1,0,0,0,0,1,2,3]
+        case .pop: return [-1,1,2,3,3,1,0,-1,-1,0]
+        case .cinema: return [5,4,2,0,-1,1,3,2,1,0]
+        case .podcast: return [-6,-4,-2,0,1,2,3,2,0,-2]
         }
     }
 }

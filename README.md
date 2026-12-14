@@ -2,7 +2,15 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
-## 0.2.0 — Experimental system audio
+## 0.3.0 — Product experience (experimental audio routing)
+
+- Separate equalizer and mixer panels, Basic grouped controls and Advanced ten-band EQ.
+- Thirteen factory presets, selected preset indicator, save/delete personal presets, persisted selection.
+- Master volume persistence, mute/unmute restores previous level, app icons and reset controls.
+- Graph displays band settings, not a measured response or live spectrum.
+- Audio routing and DSP unchanged from 0.2.0. New UI and persistence require macOS validation.
+
+### System audio foundation
 
 - Global ten-band EQ, preamp, bypass, master gain and presets.
 - Automatic Core Audio process discovery, per-app volume and mute.

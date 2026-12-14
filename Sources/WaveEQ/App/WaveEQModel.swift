@@ -9,73 +9,148 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var apps: [AudioApplication] = []
     @Published private(set) var volumes: [String: Float] = [:]
     @Published private(set) var master: Float = 1
+    @Published private(set) var profiles: [PresetProfile] = []
+    @Published private(set) var selectedPresetID = PresetSelection.custom
     @Published private(set) var isActive = false
     @Published private(set) var outputName = "Default output"
-    @Published private(set) var message = "Enable system audio to begin. No files needed."
+    @Published private(set) var message = "Enable system audio to begin."
+    @Published private(set) var hasError = false
     private let engine = SystemAudioEngine()
+    private let defaults = UserDefaults.standard
     private let storageKey = "waveeq.settings.v1"
     private var timer: Timer?
+    private var previousVolumes: [String: Float] = [:]
+    private var previousMaster: Float = 1
+
     init() {
-        if let data = UserDefaults.standard.data(forKey: storageKey),
-           let restored = try? JSONDecoder().decode(EQSettings.self, from: data) { settings = restored }
-        else { settings = EQSettings() }
-        if let data = UserDefaults.standard.data(forKey: "waveeq.volumes.v1"),
-           let saved = try? JSONDecoder().decode([String: Float].self, from: data) {
-            volumes = saved.filter { $0.value.isFinite && $0.value >= 0 && $0.value <= 1 }
+        settings = Self.load(EQSettings.self, key: "waveeq.settings.v1") ?? EQSettings()
+        profiles = Self.load([PresetProfile].self, key: "waveeq.profiles.v1") ?? []
+        volumes = (Self.load([String: Float].self, key: "waveeq.volumes.v1") ?? [:]).filter {
+            $0.value.isFinite && $0.value >= 0 && $0.value <= 1
         }
+        previousVolumes = (Self.load([String: Float].self, key: "waveeq.previousVolumes.v1") ?? [:]).filter {
+            $0.value.isFinite && $0.value > 0 && $0.value <= 1
+        }
+        if let saved = Self.load(Float.self, key: "waveeq.master.v1"), saved.isFinite {
+            master = min(1,max(0,saved))
+        }
+        if let saved = Self.load(Float.self, key: "waveeq.previousMaster.v1"), saved.isFinite, saved > 0, saved <= 1 {
+            previousMaster = saved
+        }
+        selectedPresetID = PresetSelection.resolve(defaults.string(forKey: "waveeq.selectedPreset.v1"), settings: settings, profiles: profiles)
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
     }
+    private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+    private func save<T: Encodable>(_ value: T, key: String) {
+        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
+    }
     func refresh() {
         do {
-            apps = try HAL.processes()
+            let next = try HAL.processes()
+            if apps != next { apps = next }
             let device = try HAL.output()
-            outputName = (try? HAL.string(device, kAudioObjectPropertyName)) ?? "Default output"
+            let name = (try? HAL.string(device, kAudioObjectPropertyName)) ?? "Default output"
+            if outputName != name { outputName = name }
             if isActive { try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master) }
         } catch {
             engine.stop()
             isActive = false
+            hasError = true
             message = error.localizedDescription
         }
     }
     func start() {
         guard !isActive else { return }
+        hasError = false
         isActive = true
-        message = "System audio enabled — experimental routing. Disable to restore original audio."
+        message = "System audio processing enabled."
         refresh()
     }
     func stop() {
         engine.stop()
         isActive = false
+        hasError = false
         message = "System audio disabled. Original output restored."
     }
-    private func update(_ next: EQSettings) {
+    private func update(_ next: EQSettings, selection: String? = nil) {
         settings = next
+        if let selection { selectedPresetID = selection }
         engine.apply(next, volumes: volumes, master: master)
-        if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: storageKey) }
+        save(next, key: storageKey)
+        defaults.set(selectedPresetID, forKey: "waveeq.selectedPreset.v1")
     }
     func setGain(_ value: Float, index: Int) {
-        var next = settings; next.setGain(value, at: index); update(next)
+        var next = settings; next.setGain(value, at: index); update(next, selection: PresetSelection.custom)
+    }
+    func setTone(_ group: ToneGroup, value: Float) {
+        update(group.applying(value, to: settings), selection: PresetSelection.custom)
     }
     func setPreamp(_ value: Float) {
-        var next = settings; next.setPreamp(value); update(next)
+        var next = settings; next.setPreamp(value); update(next, selection: PresetSelection.custom)
     }
     func setEnabled(_ enabled: Bool) {
         var next = settings; next.enabled = enabled; update(next)
     }
     func selectPreset(_ preset: EQPreset) {
-        update(EQSettings(gains: preset.gains, preamp: 0, enabled: settings.enabled))
+        update(EQSettings(gains: preset.gains, preamp: 0, enabled: settings.enabled), selection: PresetSelection.builtinID(preset))
+    }
+    func selectPresetID(_ id: String) {
+        if id == PresetSelection.custom { return }
+        if let preset = EQPreset.allCases.first(where: { PresetSelection.builtinID($0) == id }) {
+            selectPreset(preset)
+        } else if let profile = profiles.first(where: { $0.selectionID == id }) {
+            var next = profile.settings
+            next.enabled = settings.enabled
+            update(next, selection: id)
+        }
+    }
+    var selectedProfile: PresetProfile? { profiles.first { $0.selectionID == selectedPresetID } }
+    func saveProfile(name: String) {
+        let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        guard !name.isEmpty else { return }
+        let profile = PresetProfile(name: name, settings: settings)
+        profiles.append(profile)
+        save(profiles, key: "waveeq.profiles.v1")
+        update(settings, selection: profile.selectionID)
+    }
+    func deleteSelectedProfile() {
+        guard let profile = selectedProfile else { return }
+        profiles.removeAll { $0.id == profile.id }
+        save(profiles, key: "waveeq.profiles.v1")
+        update(settings, selection: PresetSelection.custom)
     }
     func setMaster(_ level: Float) {
         master = min(1,max(0,level))
+        if master > 0 { previousMaster = master }
+        save(master, key: "waveeq.master.v1")
+        save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
     }
+    func toggleMasterMute() {
+        setMaster(master == 0 ? previousMaster : 0)
+    }
     func setVolume(_ level: Float, for key: String) {
-        volumes[key] = min(1,max(0,level))
+        let value = min(1,max(0,level))
+        volumes[key] = value
+        if value > 0 { previousVolumes[key] = value }
         engine.apply(settings, volumes: volumes, master: master)
-        // Reconcile at the next timer tick; avoid rebuilding taps for every slider event.
-        if let data = try? JSONEncoder().encode(volumes) { UserDefaults.standard.set(data, forKey: "waveeq.volumes.v1") }
+        save(volumes, key: "waveeq.volumes.v1")
+        save(previousVolumes, key: "waveeq.previousVolumes.v1")
+    }
+    func toggleMute(_ key: String) {
+        setVolume((volumes[key] ?? 1) == 0 ? (previousVolumes[key] ?? 1) : 0, for: key)
+    }
+    func resetMixer() {
+        volumes.removeAll()
+        previousVolumes.removeAll()
+        engine.apply(settings, volumes: volumes, master: master)
+        save(volumes, key: "waveeq.volumes.v1")
+        save(previousVolumes, key: "waveeq.previousVolumes.v1")
     }
 }

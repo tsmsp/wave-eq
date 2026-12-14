@@ -1,0 +1,9 @@
+# WaveEQ product roadmap
+
+0.3: usability and presets; system audio engine unchanged.
+Next: validate persistence, manual edits, preset recall, mute restoration, simultaneous apps, routing recovery, actual latency and audio level.
+0.4: hardware output selection and switching, improve conservative gain compensation, measured peak/RMS and spectrum, stable app channel lifetimes.
+0.5: parametric EQ with adjustable Q/frequency/filter type, stereo balance, peak limiter and per-device profiles.
+Later: headphone correction profiles, Audio Unit hosting, launch at login, keyboard shortcuts and compact menu-bar mixer.
+
+No live spectrum, parametric EQ, hardware selector, true peak limiter or volume boost in 0.3.0. Keep capture manual until routing is stable. Basic controls group existing graphic bands; no new DSP filters.

@@ -7,8 +7,8 @@ struct WaveEQApp: App {
     @StateObject private var model = WaveEQModel()
     var body: some Scene {
         WindowGroup("WaveEQ", id: "equalizer") {
-            EqualizerView(model: model).frame(minWidth: 720, minHeight: 540)
-        }.defaultSize(width: 820, height: 720)
+            EqualizerView(model: model).frame(minWidth: 620, minHeight: 520)
+        }.defaultSize(width: 700, height: 740)
         MenuBarExtra("WaveEQ", systemImage: "waveform") {
             MenuControls(model: model)
         }
@@ -18,6 +18,7 @@ struct MenuControls: View {
     @ObservedObject var model: WaveEQModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
+        Text(model.isActive ? "System audio active" : "System audio off")
         Button("Open WaveEQ") {
             openWindow(id: "equalizer")
             NSApp.activate(ignoringOtherApps: true)
@@ -26,6 +27,7 @@ struct MenuControls: View {
             if model.isActive { model.stop() } else { model.start() }
         }
         Toggle("Equalizer Enabled", isOn: Binding(get: { model.settings.enabled }, set: { model.setEnabled($0) }))
+        Button(model.master == 0 ? "Unmute Master" : "Mute Master") { model.toggleMasterMute() }
         Divider()
         Button("Quit WaveEQ") { model.stop(); NSApp.terminate(nil) }
     }
