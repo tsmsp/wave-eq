@@ -73,3 +73,6 @@ Adaptive layouts validated by user. Native Settings scene with General, Audio, A
 
 ## Branding (0.9.7 build 29)
 Native preferences validated by user. Original vector-generated graphite and amber app icon, monochrome template menu bar mark, native About panel with live bundle version/build and local privacy statement. Build generates all standard iconset sizes and bundles ICNS and menu image before local signing. No external art dependencies or DSP changes. Visual and packaging QA pending.
+
+## Stability pass (0.9.7 build 30)
+Native workspace sleep/wake lifecycle releases routes synchronously before sleep and attempts one delayed resume only if previously explicitly active; manual stop cancels pending resume. Failure remains fail-open. Meter polling is active-only, uses common run-loop modes and tolerances; overview envelope cached once per changed sample. No realtime DSP changes. Branding QA, macOS build, actual sleep/wake, output transitions and CPU/memory measurements pending.

@@ -48,6 +48,10 @@ final class WaveEQModel: ObservableObject {
     private var selectionKey: String { eqMode == "Expert" ? "waveeq.expertPreset.v1" : "waveeq.selectedPreset.v1" }
     private var timer: Timer?
     private var meterTimer: Timer?
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    private var sleeping = false
+    private var resumeAfterWake = false
+    private var wakeTask: Task<Void, Never>?
     private var previousVolumes: [String: Float] = [:]
     private var previousMaster: Float = 1
 
@@ -101,14 +105,62 @@ final class WaveEQModel: ObservableObject {
         engine.setBalance(balance)
         selectedPresetID = PresetSelection.resolve(defaults.string(forKey: selectionKey), settings: settings, profiles: profiles)
         refresh()
+        installLifecycleObservers()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        timer?.tolerance = 0.15
+    }
+    private func startMeterTimer() {
+        guard meterTimer == nil, isActive, !sleeping else { return }
+        let next = Timer(timeInterval: 0.1,repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.isActive else { return }
+                guard let self, self.isActive, !self.sleeping else { return }
                 self.meterStore.update(self.engine.meters())
             }
+        }
+        next.tolerance = 0.015
+        RunLoop.main.add(next,forMode: .common)
+        meterTimer = next
+    }
+    private func stopMeterTimer() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+        meterStore.update([:])
+    }
+    private func installLifecycleObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        lifecycleObservers.append(center.addObserver(forName: NSWorkspace.willSleepNotification,object: nil,queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.prepareForSleep() }
+        })
+        lifecycleObservers.append(center.addObserver(forName: NSWorkspace.didWakeNotification,object: nil,queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recoverAfterWake() }
+        })
+    }
+    private func prepareForSleep() {
+        guard !sleeping else { return }
+        wakeTask?.cancel()
+        wakeTask = nil
+        resumeAfterWake = isActive || resumeAfterWake
+        sleeping = true
+        engine.stop()
+        isActive = false
+        stopMeterTimer()
+        syncBooster()
+        if resumeAfterWake { message = "Audio paused for system sleep." }
+    }
+    private func recoverAfterWake() {
+        guard sleeping else { return }
+        sleeping = false
+        wakeTask?.cancel()
+        wakeTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self, !Task.isCancelled, !self.sleeping else { return }
+            let resume = self.resumeAfterWake
+            self.resumeAfterWake = false
+            self.wakeTask = nil
+            if resume { self.start() }
+            else { self.refresh() }
         }
     }
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
@@ -119,6 +171,7 @@ final class WaveEQModel: ObservableObject {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
     func refresh() {
+        guard !sleeping, wakeTask == nil else { return }
         defer { syncBooster() }
         do {
             let next = try HAL.processes()
@@ -166,7 +219,7 @@ final class WaveEQModel: ObservableObject {
             currentOutputUID = nil
             engine.setCorrection(nil)
             isActive = false
-            meterStore.update([:])
+            stopMeterTimer()
             hasError = true
             message = error.localizedDescription
             NSLog("[WaveEQ] Audio stopped: %@", message)
@@ -281,17 +334,24 @@ final class WaveEQModel: ObservableObject {
         refresh()
     }
     func start() {
-        guard !isActive else { return }
+        guard !isActive, !sleeping else { return }
+        wakeTask?.cancel()
+        wakeTask = nil
+        resumeAfterWake = false
         hasError = false
         isActive = true
         message = "System audio processing enabled."
         refresh()
+        startMeterTimer()
     }
     func stop() {
+        wakeTask?.cancel()
+        wakeTask = nil
+        resumeAfterWake = false
         engine.stop()
-        syncBooster()
-        meterStore.update([:])
         isActive = false
+        syncBooster()
+        stopMeterTimer()
         hasError = false
         message = "System audio disabled. Original output restored."
     }
