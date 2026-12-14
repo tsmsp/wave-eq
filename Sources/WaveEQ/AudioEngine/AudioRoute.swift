@@ -10,6 +10,9 @@ final class AudioRoute {
     private var io: AudioDeviceIOProcID?
     private var dsp: OpaquePointer?
     private var started = false
+    private var sampleRate = 48000.0
+    private var cachedGainSettings: EQSettings?
+    private var cachedGain: Float = 1
     private var lastFrames: UInt32 = 0
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
@@ -43,6 +46,7 @@ final class AudioRoute {
             }
             guard let context = WaveEQDSPCreate(rate) else { throw AudioFailure.unsupported("Could not initialize audio processing.") }
             dsp = context
+            sampleRate = rate
             configure(settings, volume: volume)
             setBalance(balance)
             setSpectrumEnabled(spectrumEnabled)
@@ -57,9 +61,12 @@ final class AudioRoute {
     func configure(_ settings: EQSettings, volume: Float) {
         guard let dsp else { return }
         let gains = settings.enabled ? settings.gains : Array(repeating: Float(0), count: 10)
-        let gain = settings.enabled ? pow(10, (settings.preamp + settings.inputAttenuationDB)/20) : 1
+        if cachedGainSettings != settings {
+            cachedGain = SmartGain.processingGain(settings: settings,sampleRate: sampleRate)
+            cachedGainSettings = settings
+        }
         gains.withUnsafeBufferPointer {
-            WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*gain)
+            WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*cachedGain)
         }
     }
     func setSpectrumEnabled(_ enabled: Bool) {

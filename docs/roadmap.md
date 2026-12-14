@@ -16,3 +16,6 @@ Implemented compatible output discovery and session-local selection, fallback to
 
 ## 0.5.0 Studio Console UI milestone
 Reprioritized the visual console before additional DSP work. No engine changes. Smart Gain, Booster, Limiter and Expert EQ remain pending. Verify window fit, all controls, panel collapse, preset persistence, mixer, spectrum and output on macOS.
+
+## 0.5.1 Smart Gain
+Sample actual cascaded filter response at the route rate with conservative margin, cache per settings, show current output-rate headroom in the UI. Validate presets and steady sine against DSP; compare playback consistency on hardware. Booster and limiter still pending.

@@ -131,7 +131,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.5.0").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text("0.5.1").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
@@ -183,7 +183,7 @@ struct EqualizerView: View {
                     }
                 }.disabled(!model.settings.enabled)
             }
-            Text(String(format: "Automatic headroom: %.0f dB",model.settings.inputAttenuationDB))
+            Text(String(format: "Smart Gain · headroom %.1f dB",SmartGain.attenuationDB(settings: model.settings,sampleRate: model.outputSampleRate)))
                 .font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted)
         }
     }

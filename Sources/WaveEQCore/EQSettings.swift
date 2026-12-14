@@ -25,10 +25,9 @@ public struct EQSettings: Codable, Equatable, Sendable {
         preamp = Self.clamp(value)
     }
 
-    // Conservative bound on steady-state boosts; not a transient peak limiter.
+    // Reference estimate at 48 kHz; live routing uses its actual sample rate.
     public var inputAttenuationDB: Float {
-        guard enabled else { return 0 }
-        return -max(0, gains.reduce(0) { $0 + max(0, $1) } + preamp)
+        SmartGain.attenuationDB(settings: self,sampleRate: 48000)
     }
 
     public var inputScalar: Float {

@@ -2,6 +2,13 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.5.1 — Smart Gain
+
+- Estimate the cascaded RBJ filter response at the current output sample rate instead of summing positive band gains. Dense logarithmic sampling and a 0.5 dB margin capped by the old conservative bound.
+- Cache the calculation per route/settings; never evaluate the response inside the realtime callback.
+- Preamp and automatic attenuation still respect the estimated steady-state ceiling; a positive preamp may be compensated. This is not loudness normalization or a transient/final-mix limiter. Existing hard clipping protection is unchanged.
+- No routing or Studio Console layout changes. Booster and limiter remain pending. Hardware validation pending.
+
 ## 0.5.0 — Studio Console
 
 - Graphite / mineral-blue hardware-inspired SwiftUI interface, reusable rotary knobs, faders, meters, digital displays and panels.

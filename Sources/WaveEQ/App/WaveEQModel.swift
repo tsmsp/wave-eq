@@ -16,6 +16,7 @@ final class WaveEQModel: ObservableObject {
     @Published private(set) var selectedPresetID = PresetSelection.custom
     @Published private(set) var isActive = false
     @Published private(set) var outputName = "Default output"
+    @Published private(set) var outputSampleRate: Double = 48000
     @Published private(set) var outputDevices: [OutputDevice] = []
     @Published private(set) var selectedOutputUID = ""
     @Published private(set) var defaultOutputName = "Default output"
@@ -94,6 +95,7 @@ final class WaveEQModel: ObservableObject {
             }
             let name = selected?.name ?? defaultOutputName
             if outputName != name { outputName = name }
+            if let rate = try? HAL.rate(device), rate.isFinite, rate > 0, rate != outputSampleRate { outputSampleRate = rate }
             if isActive {
                 do {
                     try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: device)
@@ -103,6 +105,7 @@ final class WaveEQModel: ObservableObject {
                     engine.stop()
                     selectedOutputUID = ""
                     outputName = defaultOutputName
+                    if let rate = try? HAL.rate(fallback), rate.isFinite, rate > 0 { outputSampleRate = rate }
                     outputWarning = "Selected output failed. Using system output: " + error.localizedDescription
                     NSLog("[WaveEQ] %@", outputWarning ?? "")
                     try engine.reconcile(apps: apps, settings: settings, volumes: volumes, master: master, output: fallback)

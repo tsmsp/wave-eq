@@ -19,8 +19,9 @@ final class EQSettingsTests: XCTestCase {
         settings.setGain(5, at: 99)
         settings.setPreamp(6)
         XCTAssertEqual(Array(settings.gains.prefix(3)), [12, -12, 0])
-        XCTAssertEqual(settings.inputAttenuationDB, -18)
-        XCTAssertEqual(settings.inputScalar, 0.12589254, accuracy: 0.000001)
+        XCTAssertGreaterThanOrEqual(settings.inputAttenuationDB, -18)
+        XCTAssertLessThan(settings.inputAttenuationDB, -6)
+        XCTAssertEqual(settings.inputScalar, pow(10,settings.inputAttenuationDB/20), accuracy: 0.000001)
     }
 
     func testPresetsAndPersistence() throws {
