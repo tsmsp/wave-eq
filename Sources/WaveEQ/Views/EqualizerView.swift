@@ -5,6 +5,7 @@ import WaveEQCore
 struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
     @AppStorage("waveeq.console.soundPresetsExpanded") private var soundPresetsExpanded = true
+    @AppStorage("waveeq.console.loudnessExpanded") private var loudnessExpanded = true
     @State private var expertIndex = 0
     @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
@@ -66,6 +67,10 @@ struct EqualizerView: View {
                     StudioPanel(title: "Echo & Delay",expanded: $echoExpanded,
                                 enabled: Binding(get: { model.echo.enabled },set: { model.setEchoEnabled($0) })) {
                         StudioEchoDelayPanel(model: model)
+                    }
+                    StudioPanel(title: "Loudness Equalization",expanded: $loudnessExpanded,
+                                enabled: Binding(get: { model.loudness.enabled },set: { model.setLoudnessEnabled($0) })) {
+                        StudioLoudnessPanel(model: model)
                     }
                     StudioPanel(title: "Dynamics Compressor",expanded: $compressorExpanded,
                                 enabled: Binding(get: { model.compressor.enabled },set: { model.setCompressorEnabled($0) })) {

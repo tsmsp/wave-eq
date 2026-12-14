@@ -5,6 +5,12 @@ import WaveEQCore
 @MainActor
 final class SystemAudioEngine {
     private(set) var effectsBypassed = false
+    private var loudness = LoudnessSettings()
+    private var effectiveLoudness: LoudnessSettings { effectsBypassed ? LoudnessSettings() : loudness }
+    func setLoudness(_ value: LoudnessSettings) {
+        loudness = value
+        for route in routes { route.setLoudness(effectiveLoudness) }
+    }
     private var effectiveStereo: StereoSettings { effectsBypassed ? StereoSettings() : stereo }
     private var effectiveCompressor: CompressorSettings { effectsBypassed ? CompressorSettings() : compressor }
     private var effectiveExciter: ExciterSettings { effectsBypassed ? ExciterSettings() : exciter }
@@ -24,6 +30,7 @@ final class SystemAudioEngine {
             route.setExciter(effectiveExciter)
             route.setSpace(effectiveSpace)
             route.setEcho(effectiveEcho)
+            route.setLoudness(effectiveLoudness)
         }
         apply(settings,volumes: volumes,master: master)
     }
@@ -84,12 +91,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: effectiveEQ(settings), volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho))
+                                         settings: effectiveEQ(settings), volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: effectiveEQ(settings), volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness))
             }
             signature = next
             applyCompressor()

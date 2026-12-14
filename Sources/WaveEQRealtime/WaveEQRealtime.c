@@ -55,6 +55,8 @@ struct WaveEQDSP {
     _Atomic uint32_t echoVersion;
     _Atomic float echoConfig[ECHO_CONFIG_COUNT];
     float echoTarget[ECHO_CONFIG_COUNT];
+    _Atomic float loudnessTarget;
+    float loudnessPower, loudnessGain, loudnessAlpha, loudnessDown, loudnessUp;
     _Atomic int limiterEnabled;
     _Atomic float limiterCeiling, reductionDB;
     float limiterGain, limiterRelease, reductionEnvelope;
@@ -126,6 +128,11 @@ WaveEQDSP *WaveEQDSPCreate(double rate) {
     d->compressorThreshold=defaults[1];d->compressorExponent=defaults[2];
     d->compressorMakeup=1;d->currentMakeup=1;d->compressorGain=1;
     d->compressorStep=1/(float)(rate*.02);
+    atomic_init(&d->loudnessTarget,0);
+    d->loudnessGain=1;
+    d->loudnessAlpha=1-expf(-1/(float)(rate*.4));
+    d->loudnessDown=1-expf(-1/(float)(rate*.15));
+    d->loudnessUp=1-expf(-1/(float)(rate*2));
     atomic_init(&d->limiterEnabled,1);
     atomic_init(&d->limiterCeiling,0.891250938f);
     atomic_init(&d->reductionDB,0);
@@ -418,6 +425,11 @@ static void readCompressor(WaveEQDSP *d){
     d->compressorThreshold=v[1];d->compressorExponent=v[2];
     d->compressorAttack=v[3];d->compressorRelease=v[4];d->compressorMakeup=v[5];
 }
+void WaveEQDSPSetLoudness(WaveEQDSP *d,int enabled,float targetDB){
+    if(!d) return;
+    float target=boundCompressor(targetDB,-30,-12,-20);
+    atomic_store_explicit(&d->loudnessTarget,enabled?powf(10,target/10):0,memory_order_relaxed);
+}
 void WaveEQDSPSetLimiter(WaveEQDSP *d,int enabled,float ceiling){
     if(!d) return;
     atomic_store_explicit(&d->limiterCeiling,isfinite(ceiling)?fmaxf(0.251188643f,fminf(1,ceiling)):0.891250938f,memory_order_relaxed);
@@ -605,6 +617,7 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
     int limiter=atomic_load_explicit(&d->limiterEnabled,memory_order_acquire);
     float ceiling=atomic_load_explicit(&d->limiterCeiling,memory_order_relaxed);
     float minimumGain=1, minimumCompression=1;
+    float loudnessTarget=atomic_load_explicit(&d->loudnessTarget,memory_order_relaxed);
     float boost=limiter?atomic_load_explicit(&d->boosterTarget,memory_order_relaxed):1;
     if(!limiter){d->limiterGain=1;d->reductionEnvelope=0;d->boosterGain=1;}
     int spectrum=atomic_load_explicit(&d->spectrumEnabled,memory_order_acquire);
@@ -614,6 +627,21 @@ static OSStatus render(AudioObjectID dev,const AudioTimeStamp *now,
         d->currentLevel+=fmaxf(-step,fminf(step,delta));
         float l=readSample(in,f,0);
         float r=ci==2?readSample(in,f,1):l;
+        // Track source power independently of master and per-app volume.
+        if(loudnessTarget>0){
+            float sl=isfinite(l)?fmaxf(-8,fminf(8,l)):0;
+            float sr=isfinite(r)?fmaxf(-8,fminf(8,r)):0;
+            float power=.5f*(sl*sl+sr*sr);
+            d->loudnessPower+=d->loudnessAlpha*(power-d->loudnessPower);
+            if(d->loudnessPower<1e-20f) d->loudnessPower=0;
+        } else d->loudnessPower=0;
+        float desired=1;
+        if(loudnessTarget>0 && d->loudnessPower>loudnessTarget)
+            desired=fmaxf(.12589254f,sqrtf(loudnessTarget/d->loudnessPower));
+        float smooth=desired<d->loudnessGain?d->loudnessDown:(loudnessTarget>0?d->loudnessUp:d->loudnessDown);
+        d->loudnessGain+=smooth*(desired-d->loudnessGain);
+        if(fabsf(1-d->loudnessGain)<1e-6f && desired==1) d->loudnessGain=1;
+        l*=d->loudnessGain;r*=d->loudnessGain;
         float bd=targetBalance-d->currentBalance;
         d->currentBalance+=fmaxf(-step,fminf(step,bd));
         d->currentWidth+=fmaxf(-d->stereoStep,fminf(d->stereoStep,width-d->currentWidth));

@@ -22,6 +22,8 @@ float WaveEQDSPCompressorReductionDB(WaveEQDSP *dsp);
 void WaveEQDSPSetSpace(WaveEQDSP *dsp,int enabled,float size,float decay,float mix,float damping,float preDelay);
 // Echo: time in ms, feedback/mix/damping in percent, optional ping-pong.
 void WaveEQDSPSetEcho(WaveEQDSP *dsp,int enabled,float time,float feedback,float mix,float damping,int pingPong);
+// Attenuation-only source RMS leveling, target in dBFS.
+void WaveEQDSPSetLoudness(WaveEQDSP *d,int enabled,float targetDB);
 void WaveEQDSPSetLimiter(WaveEQDSP *dsp, int enabled, float ceiling);
 float WaveEQDSPGainReductionDB(WaveEQDSP *dsp);
 void WaveEQDSPSetBoosterDB(WaveEQDSP *dsp, float db);

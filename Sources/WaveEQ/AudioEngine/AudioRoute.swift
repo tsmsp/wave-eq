@@ -20,7 +20,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil, space: AcousticSpaceSettings = AcousticSpaceSettings(), echo: EchoDelaySettings = EchoDelaySettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil, space: AcousticSpaceSettings = AcousticSpaceSettings(), echo: EchoDelaySettings = EchoDelaySettings(), loudness: LoudnessSettings = LoudnessSettings()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -59,6 +59,7 @@ final class AudioRoute {
             setExciter(exciter)
             setSpace(space)
             setEcho(echo)
+            setLoudness(loudness)
             try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
             try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
             started = true
@@ -101,6 +102,9 @@ final class AudioRoute {
                 WaveEQDSPConfigure(dsp,$0.baseAddress!,safeVolume*cachedGain)
             }
         }
+    }
+    func setLoudness(_ settings: LoudnessSettings) {
+        if let dsp { WaveEQDSPSetLoudness(dsp,settings.enabled ? 1 : 0,settings.targetDB) }
     }
     func setEcho(_ settings: EchoDelaySettings) {
         let p=settings.parameters

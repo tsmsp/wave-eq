@@ -7,6 +7,7 @@ import WaveEQCore
 final class WaveEQModel: ObservableObject {
     @Published private(set) var effectsBypassed = false
     @Published private(set) var comparison = SoundComparison()
+    @Published private(set) var loudness = LoudnessSettings()
     @Published private(set) var settings: EQSettings
     @Published private(set) var eqMode = "Advanced"
     @Published private(set) var apps: [AudioApplication] = []
@@ -85,6 +86,8 @@ final class WaveEQModel: ObservableObject {
         headphoneCorrections = (Self.load([String:HeadphoneCorrection].self,key: "waveeq.headphoneCorrections.v1") ?? [:]).filter { !$0.key.isEmpty }
         space = Self.load(AcousticSpaceSettings.self,key: "waveeq.acousticSpace.v1") ?? AcousticSpaceSettings()
         echo = Self.load(EchoDelaySettings.self,key: "waveeq.echoDelay.v1") ?? EchoDelaySettings()
+        loudness = Self.load(LoudnessSettings.self,key: "waveeq.loudness.v1") ?? LoudnessSettings()
+        engine.setLoudness(loudness)
         engine.setEcho(echo)
         engine.setSpace(space)
         engine.setExciter(exciter)
@@ -454,6 +457,14 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func updateLoudness(_ next: LoudnessSettings) {
+        loudness = next
+        engine.setLoudness(next)
+        save(next,key: "waveeq.loudness.v1")
+    }
+    func setLoudnessEnabled(_ enabled: Bool) {
+        var next = loudness; next.enabled = enabled; updateLoudness(next)
     }
     func updateEcho(_ next: EchoDelaySettings) {
         echo=next
