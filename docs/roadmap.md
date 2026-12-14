@@ -58,3 +58,6 @@ A/B and FX bypass validated by user. Optional attenuation-only source RMS levele
 
 ## 0.9.7 Bass Enhancer and Voice Clarity
 Loudness validated by user. Independent 0–6 dB tonal controls, 90 Hz shelf, 300 Hz cut and 2.8 kHz presence bell. Conservative headroom, three additional biquad slots, existing coefficient crossfade, global bypass, sound snapshots and legacy preset compatibility. macOS QA pending.
+
+## Studio Console visual refresh (0.9.7 build 25)
+Feature freeze after validated Bass Enhancer and Voice Clarity. Resizable desktop workspace, category sidebar, permanent master rail, output envelope meter and refreshed physical controls. No multiband or DSP changes. Visual and macOS build QA pending.

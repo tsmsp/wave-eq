@@ -12,7 +12,8 @@ enum StudioTheme {
     static let platinum = Color(red: 227/255, green: 231/255, blue: 238/255)
     static let muted = Color(red: 155/255, green: 165/255, blue: 180/255)
     static let warning = Color(red: 228/255, green: 110/255, blue: 101/255)
-    static let metalGradient = LinearGradient(colors: [metal,rail],startPoint: .top,endPoint: .bottom)
+    static let metalGradient = LinearGradient(colors: [Color(white: 0.46),metal,rail,Color(white: 0.18)],startPoint: .topLeading,endPoint: .bottomTrailing)
+    static let rackGradient = LinearGradient(colors: [rail,panel],startPoint: .top,endPoint: .bottom)
 }
 
 struct StudioDisplay: View {
@@ -49,7 +50,7 @@ struct StudioPanel<Content: View>: View {
                         Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold))
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel((expanded ? "Collapse " : "Expand ") + title)
-            }.padding(.horizontal,10).frame(height: 33).background(StudioTheme.rail)
+            }.padding(.horizontal,10).frame(height: 38).background(StudioTheme.rackGradient)
             if expanded {
                 content().padding(10).frame(maxWidth: .infinity,alignment: .leading)
                     .background(StudioTheme.panel)
@@ -97,11 +98,12 @@ struct StudioKnob: View {
                 }
                 Circle().fill(StudioTheme.recess).padding(10).offset(y: 2)
                 Circle().fill(StudioTheme.metalGradient).padding(11)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.35),lineWidth: 3).padding(13))
                     .overlay(Circle().strokeBorder(StudioTheme.muted.opacity(0.35)).padding(11))
                     .shadow(color: .black.opacity(0.4),radius: 2,y: 2)
                 Capsule().fill(StudioTheme.blue).frame(width: 3,height: 13)
-                    .offset(y: -17).rotationEffect(.degrees(angle))
-            }.frame(width: 74,height: 74).contentShape(Rectangle())
+                    .offset(y: -20).rotationEffect(.degrees(angle))
+            }.frame(width: 82,height: 82).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
                     if dragStart == nil { dragStart = value }
                     let delta = Double(drag.translation.width-drag.translation.height)
@@ -181,13 +183,19 @@ struct StudioVerticalMeter: View {
             ZStack(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 2).fill(StudioTheme.recess)
                 if let meter {
-                    RoundedRectangle(cornerRadius: 2).fill(LinearGradient(colors: [StudioTheme.blue,StudioTheme.blue.opacity(0.3)],startPoint: .top,endPoint: .bottom))
-                        .frame(height: g.size.height*rms)
+                    VStack(spacing: 2) {
+                        ForEach(0..<20,id: \.self) { i in
+                            let threshold = CGFloat(20-i)/20
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill((i < 3 ? StudioTheme.warning : i < 7 ? Color.yellow : Color.green).opacity(rms >= threshold ? 0.9 : 0.12))
+                                .frame(maxHeight: .infinity)
+                        }
+                    }
                     Rectangle().fill(meter.peak >= 0.98 ? StudioTheme.warning : StudioTheme.platinum)
                         .frame(height: 1).offset(y: -max(0,g.size.height*peak-1))
                 }
             }
-        }.frame(width: 6)
+        }.frame(width: 9)
             .accessibilityLabel(meter == nil ? "No independent meter" : "Measured audio level")
             .help(meter == nil ? "Shared audio channel or no signal" : "RMS and peak")
     }

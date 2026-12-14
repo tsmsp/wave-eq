@@ -4,6 +4,32 @@ import WaveEQCore
 
 struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
+    private enum Workspace: String, CaseIterable {
+        case overview = "Overview", equalizer = "Equalizer", dynamics = "Dynamics", effects = "Effects", mixer = "Mixer", presets = "Presets", devices = "Devices"
+        var icon: String {
+            switch self {
+            case .overview: return "rectangle.grid.2x2"
+            case .equalizer: return "slider.horizontal.3"
+            case .dynamics: return "waveform.path"
+            case .effects: return "waveform"
+            case .mixer: return "slider.vertical.3"
+            case .presets: return "square.stack"
+            case .devices: return "headphones"
+            }
+        }
+        var subtitle: String {
+            switch self {
+            case .overview: return "Signal monitoring and master controls"
+            case .equalizer: return "Shape the frequency response"
+            case .dynamics: return "Manage level and dynamic range"
+            case .effects: return "Shape space, tone and stereo image"
+            case .mixer: return "Independent application channels"
+            case .presets: return "Save and recall your sound"
+            case .devices: return "Output profiles and correction"
+            }
+        }
+    }
+    @AppStorage("waveeq.console.workspace.v1") private var workspace: Workspace = .overview
     @AppStorage("waveeq.console.soundPresetsExpanded") private var soundPresetsExpanded = true
     @AppStorage("waveeq.console.loudnessExpanded") private var loudnessExpanded = true
     @AppStorage("waveeq.console.bassExpanded") private var bassExpanded = true
@@ -29,73 +55,26 @@ struct EqualizerView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            masterCard
-                .padding(.horizontal,10).padding(.bottom,8)
-            comparisonCard.padding(.horizontal,10).padding(.bottom,8)
-            ScrollView {
-                VStack(spacing: 6) {
-                    StudioPanel(title: "Sound Presets",expanded: $soundPresetsExpanded) {
-                        StudioSoundPresetsPanel(model: model)
-                    }
-                    StudioPanel(title: "Device Profiles",expanded: $deviceProfilesExpanded) {
-                        StudioDeviceProfilesPanel(model: model)
-                    }
-                    StudioPanel(title: "Application Mixer",expanded: $mixerExpanded) { mixerCard }
-                    StudioPanel(title: "Live Spectrum",expanded: $spectrumExpanded,
-                                enabled: Binding(get: { model.spectrumEnabled },set: { model.setSpectrumEnabled($0) })) {
-                        if model.spectrumEnabled {
-                            StudioSpectrum(store: model.meterStore,active: model.isActive)
-                        } else {
-                            Text("Spectrum analysis off").font(.caption).foregroundStyle(StudioTheme.muted)
+            HStack(spacing: 0) {
+                sidebar
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading,spacing: 12) {
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading,spacing: 3) {
+                                Text(workspace.rawValue).font(.system(size: 24,weight: .semibold))
+                                Text(workspace.subtitle).font(.caption).foregroundStyle(StudioTheme.muted)
+                            }
+                            Spacer()
+                            Text("WAVE / STUDIO").font(.system(size: 9,weight: .medium,design: .monospaced))
+                                .foregroundStyle(StudioTheme.muted)
                         }
-                    }
-                    StudioPanel(title: "Headphone Correction",expanded: $correctionExpanded) {
-                        StudioHeadphoneCorrectionPanel(model: model)
-                    }
-                    StudioPanel(title: "Equalizer",expanded: $eqExpanded,
-                                enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
-                    StudioPanel(title: "Stereo Enhancement",expanded: $stereoExpanded,
-                                enabled: Binding(get: { model.stereo.enabled },set: { model.setStereoEnabled($0) })) {
-                        StudioStereoPanel(model: model)
-                    }
-                    StudioPanel(title: "Audio Exciter",expanded: $exciterExpanded,
-                                enabled: Binding(get: { model.exciter.enabled },set: { model.setExciterEnabled($0) })) {
-                        StudioExciterPanel(model: model)
-                    }
-                    StudioPanel(title: "Acoustic Spaces",expanded: $spaceExpanded,
-                                enabled: Binding(get: { model.space.enabled },set: { model.setSpaceEnabled($0) })) {
-                        StudioAcousticSpacesPanel(model: model)
-                    }
-                    StudioPanel(title: "Echo & Delay",expanded: $echoExpanded,
-                                enabled: Binding(get: { model.echo.enabled },set: { model.setEchoEnabled($0) })) {
-                        StudioEchoDelayPanel(model: model)
-                    }
-                    StudioPanel(title: "Bass Enhancer",expanded: $bassExpanded,
-                                enabled: Binding(get: { model.enhancement.bassEnabled },set: { model.setBassEnabled($0) })) {
-                        StudioToneEnhancementPanel(model: model,bass: true)
-                    }
-                    StudioPanel(title: "Voice Clarity",expanded: $voiceExpanded,
-                                enabled: Binding(get: { model.enhancement.voiceEnabled },set: { model.setVoiceEnabled($0) })) {
-                        StudioToneEnhancementPanel(model: model,bass: false)
-                    }
-                    StudioPanel(title: "Loudness Equalization",expanded: $loudnessExpanded,
-                                enabled: Binding(get: { model.loudness.enabled },set: { model.setLoudnessEnabled($0) })) {
-                        StudioLoudnessPanel(model: model)
-                    }
-                    StudioPanel(title: "Dynamics Compressor",expanded: $compressorExpanded,
-                                enabled: Binding(get: { model.compressor.enabled },set: { model.setCompressorEnabled($0) })) {
-                        StudioCompressorPanel(model: model,store: model.meterStore)
-                    }
-                    StudioPanel(title: "Volume Booster",expanded: $boosterExpanded) {
-                        boosterCard
-                    }
-                    StudioPanel(title: "Audio Limiter",expanded: $limiterExpanded,
-                                enabled: Binding(get: { model.limiter.enabled },set: { model.setLimiterEnabled($0) })) {
-                        StudioLimiterPanel(store: model.meterStore,active: model.isActive,enabled: model.limiter.enabled,
-                                           ceiling: Binding(get: { Double(model.limiter.ceilingDB) },set: { model.setLimiterCeiling(Float($0)) }))
-                    }
-                }.padding(.horizontal,10).padding(.bottom,10)
-            }.frame(maxHeight: .infinity)
+                        workspaceContent
+                    }.padding(16).frame(maxWidth: .infinity,alignment: .leading)
+                }.frame(maxWidth: .infinity,maxHeight: .infinity)
+                Divider()
+                masterRail
+            }
             outputCard
             status
         }
@@ -119,6 +98,120 @@ struct EqualizerView: View {
         .confirmationDialog("Delete this preset?", isPresented: $showDelete) {
             Button("Delete preset", role: .destructive) { model.deleteSelectedProfile() }
         }
+    }
+    private var sidebar: some View {
+        VStack(alignment: .leading,spacing: 7) {
+            Text("WORKSPACE").font(.system(size: 9,weight: .semibold)).tracking(1.5)
+                .foregroundStyle(StudioTheme.muted).padding(.horizontal,9).padding(.bottom,5)
+            ForEach(Workspace.allCases,id: \.self) { item in
+                Button { workspace = item } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: item.icon).frame(width: 18)
+                        Text(item.rawValue).font(.system(size: 12,weight: workspace == item ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                        if workspace == item { Circle().fill(StudioTheme.blue).frame(width: 4,height: 4) }
+                    }.foregroundStyle(workspace == item ? StudioTheme.platinum : StudioTheme.muted)
+                        .padding(.horizontal,9).frame(height: 35)
+                        .background(workspace == item ? StudioTheme.blue.opacity(0.13) : Color.clear,in: RoundedRectangle(cornerRadius: 5))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(workspace == item ? .isSelected : [])
+            }
+            Spacer()
+            Text("LOCAL AUDIO").font(.system(size: 9,weight: .medium,design: .monospaced))
+                .foregroundStyle(StudioTheme.muted).padding(.horizontal,9)
+        }.padding(10).frame(width: 154).frame(maxHeight: .infinity,alignment: .topLeading)
+            .background(StudioTheme.recess)
+    }
+    @ViewBuilder private var workspaceContent: some View {
+        switch workspace {
+        case .overview:
+                StudioPanel(title: "Live Spectrum",expanded: $spectrumExpanded,
+                            enabled: Binding(get: { model.spectrumEnabled },set: { model.setSpectrumEnabled($0) })) {
+                    if model.spectrumEnabled {
+                        StudioSpectrum(store: model.meterStore,active: model.isActive)
+                    } else {
+                        Text("Spectrum analysis off").font(.caption).foregroundStyle(StudioTheme.muted)
+                    }
+                }
+                StudioPanel(title: "Equalizer",expanded: $eqExpanded,
+                            enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                StudioPanel(title: "Application Mixer",expanded: $mixerExpanded) { mixerCard }
+        case .equalizer:
+                StudioPanel(title: "Equalizer",expanded: $eqExpanded,
+                            enabled: Binding(get: { model.settings.enabled },set: { model.setEnabled($0) })) { equalizerCard }
+                StudioPanel(title: "Live Spectrum",expanded: $spectrumExpanded,
+                            enabled: Binding(get: { model.spectrumEnabled },set: { model.setSpectrumEnabled($0) })) {
+                    if model.spectrumEnabled {
+                        StudioSpectrum(store: model.meterStore,active: model.isActive)
+                    } else {
+                        Text("Spectrum analysis off").font(.caption).foregroundStyle(StudioTheme.muted)
+                    }
+                }
+                StudioPanel(title: "Bass Enhancer",expanded: $bassExpanded,
+                            enabled: Binding(get: { model.enhancement.bassEnabled },set: { model.setBassEnabled($0) })) {
+                    StudioToneEnhancementPanel(model: model,bass: true)
+                }
+                StudioPanel(title: "Voice Clarity",expanded: $voiceExpanded,
+                            enabled: Binding(get: { model.enhancement.voiceEnabled },set: { model.setVoiceEnabled($0) })) {
+                    StudioToneEnhancementPanel(model: model,bass: false)
+                }
+        case .dynamics:
+                StudioPanel(title: "Loudness Equalization",expanded: $loudnessExpanded,
+                            enabled: Binding(get: { model.loudness.enabled },set: { model.setLoudnessEnabled($0) })) {
+                    StudioLoudnessPanel(model: model)
+                }
+                StudioPanel(title: "Dynamics Compressor",expanded: $compressorExpanded,
+                            enabled: Binding(get: { model.compressor.enabled },set: { model.setCompressorEnabled($0) })) {
+                    StudioCompressorPanel(model: model,store: model.meterStore)
+                }
+                StudioPanel(title: "Volume Booster",expanded: $boosterExpanded) {
+                    boosterCard
+                }
+                StudioPanel(title: "Audio Limiter",expanded: $limiterExpanded,
+                            enabled: Binding(get: { model.limiter.enabled },set: { model.setLimiterEnabled($0) })) {
+                    StudioLimiterPanel(store: model.meterStore,active: model.isActive,enabled: model.limiter.enabled,
+                                       ceiling: Binding(get: { Double(model.limiter.ceilingDB) },set: { model.setLimiterCeiling(Float($0)) }))
+                }
+        case .effects:
+                StudioPanel(title: "Stereo Enhancement",expanded: $stereoExpanded,
+                            enabled: Binding(get: { model.stereo.enabled },set: { model.setStereoEnabled($0) })) {
+                    StudioStereoPanel(model: model)
+                }
+                StudioPanel(title: "Audio Exciter",expanded: $exciterExpanded,
+                            enabled: Binding(get: { model.exciter.enabled },set: { model.setExciterEnabled($0) })) {
+                    StudioExciterPanel(model: model)
+                }
+                StudioPanel(title: "Acoustic Spaces",expanded: $spaceExpanded,
+                            enabled: Binding(get: { model.space.enabled },set: { model.setSpaceEnabled($0) })) {
+                    StudioAcousticSpacesPanel(model: model)
+                }
+                StudioPanel(title: "Echo & Delay",expanded: $echoExpanded,
+                            enabled: Binding(get: { model.echo.enabled },set: { model.setEchoEnabled($0) })) {
+                    StudioEchoDelayPanel(model: model)
+                }
+        case .mixer:
+                StudioPanel(title: "Application Mixer",expanded: $mixerExpanded) { mixerCard }
+        case .presets:
+                StudioPanel(title: "Sound Presets",expanded: $soundPresetsExpanded) {
+                    StudioSoundPresetsPanel(model: model)
+                }
+        case .devices:
+                StudioPanel(title: "Device Profiles",expanded: $deviceProfilesExpanded) {
+                    StudioDeviceProfilesPanel(model: model)
+                }
+                StudioPanel(title: "Headphone Correction",expanded: $correctionExpanded) {
+                    StudioHeadphoneCorrectionPanel(model: model)
+                }
+        }
+    }
+    private var masterRail: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                masterCard
+                comparisonCard
+                StudioOutputMeter(store: model.meterStore,active: model.isActive)
+            }.padding(10)
+        }.frame(width: 226).frame(maxHeight: .infinity).background(StudioTheme.recess)
     }
     private var comparisonCard: some View {
         VStack(alignment: .leading,spacing: 5) {
@@ -155,6 +248,7 @@ struct EqualizerView: View {
                 Text("STUDIO CONSOLE").font(.system(size: 9,weight: .medium)).tracking(1.6).foregroundStyle(StudioTheme.muted)
             }
             Spacer()
+            Text(String(format: "%.1f kHz",model.outputSampleRate/1000)).font(.caption.monospacedDigit()).foregroundStyle(StudioTheme.muted)
             Toggle("System audio",isOn: Binding(get: { model.isActive },set: { if $0 { model.start() } else { model.stop() } }))
                 .toggleStyle(.switch).controlSize(.small).fixedSize()
         }.padding(.horizontal,12).padding(.vertical,10)
@@ -169,7 +263,7 @@ struct EqualizerView: View {
                 Text(model.isActive ? "ACTIVE" : "OFF").font(.caption2.monospacedDigit())
                     .foregroundStyle(StudioTheme.muted)
             }
-            HStack(spacing: 12) {
+            VStack(spacing: 12) {
                 VStack(spacing: 4) {
                     StudioKnob(title: "Volume",value: Binding(get: { Double(model.master) },set: { model.setMaster(Float($0)) }),
                                range: 0...1,reset: 1,step: 0.01,format: { "\(Int(($0*100).rounded()))%" })
@@ -238,7 +332,7 @@ struct EqualizerView: View {
             Text(model.message).font(.caption2).foregroundStyle(model.hasError ? StudioTheme.warning : StudioTheme.muted)
                 .lineLimit(model.hasError ? nil : 2).fixedSize(horizontal: false,vertical: true).textSelection(.enabled).help(model.message)
             Spacer(minLength: 4)
-            Text("0.9.3").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development").font(.caption2.monospacedDigit()).foregroundStyle(StudioTheme.muted).fixedSize()
         }.padding(.horizontal,10).padding(.vertical,6)
     }
     private var equalizerCard: some View {
@@ -283,7 +377,7 @@ struct EqualizerView: View {
                     }
                 }.disabled(!model.settings.enabled)
             } else {
-                BandGraph(gains: model.settings.gains).frame(height: 65)
+                BandGraph(gains: model.settings.gains).frame(height: 140)
                     .opacity(model.settings.enabled ? 1 : 0.4)
                     .accessibilityLabel("Equalizer band settings, not live spectrum")
                 HStack(spacing: 2) {
@@ -292,7 +386,7 @@ struct EqualizerView: View {
                             Text(String(format: "%+.0f",model.settings.gains[index])).font(.caption2.monospacedDigit())
                             StudioFader(label: frequencyLabel(index)+" gain",
                                         value: Binding(get: { Double(model.settings.gains[index]) },set: { model.setGain(Float($0),index: index) }),
-                                        range: -12...12,step: 1,reset: 0,bipolar: true).frame(height: 94)
+                                        range: -12...12,step: 1,reset: 0,bipolar: true).frame(height: 160)
                             Text(frequencyLabel(index)).font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
                         }.frame(maxWidth: .infinity)
                     }
@@ -388,3 +482,26 @@ private struct BandGraph: View {
     }
 }
 
+
+private struct StudioOutputMeter: View {
+    @ObservedObject var store: MeterStore
+    let active: Bool
+    var body: some View {
+        VStack(alignment: .leading,spacing: 8) {
+            Text("OUTPUT ENVELOPE").font(.system(size: 10,weight: .semibold)).tracking(1)
+                .foregroundStyle(StudioTheme.muted)
+            HStack(spacing: 12) {
+                StudioVerticalMeter(meter: active ? store.overview : nil).frame(height: 92)
+                VStack(alignment: .leading,spacing: 6) {
+                    Text("PEAK").font(.caption2).foregroundStyle(StudioTheme.muted)
+                    StudioDisplay(value: String(format: "%.1f dB",AudioMeter.db(active ? store.overview.peak : 0)))
+                    Text("RMS").font(.caption2).foregroundStyle(StudioTheme.muted)
+                    StudioDisplay(value: String(format: "%.1f dB",AudioMeter.db(active ? store.overview.rms : 0)))
+                }
+                Spacer(minLength: 0)
+            }
+            Text("Maximum route levels, not final mix.").font(.caption2).foregroundStyle(StudioTheme.muted)
+        }.padding(10).frame(maxWidth: .infinity,alignment: .leading)
+            .background(StudioTheme.panel,in: RoundedRectangle(cornerRadius: 6))
+    }
+}
