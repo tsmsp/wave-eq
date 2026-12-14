@@ -5,9 +5,9 @@
 <key>CFBundleName</key><string>WaveEQ</string>
 <key>CFBundleExecutable</key><string>WaveEQ</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>LSMinimumSystemVersion</key><string>14.2</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSMinimumSystemVersion</key><string>14.4</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>WaveEQ will use system audio capture only when you explicitly enable system-wide equalization.</string>
+<key>NSAudioCaptureUsageDescription</key><string>WaveEQ processes system and application audio locally to provide equalization and independent volume controls. No audio is stored or transmitted.</string>
 </dict></plist>

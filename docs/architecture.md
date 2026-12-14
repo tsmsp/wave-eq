@@ -1,20 +1,15 @@
-# Architecture and release gates
+# System audio architecture — experimental 0.2
 
-## 0.1 — Local playback laboratory
-AVAudioFile -> AVAudioPlayerNode -> AVAudioUnitEQ -> mixer -> default hardware output.
-The UI and persisted settings are independent of capture. No system-wide processing in this milestone.
+The local preview was removed in favor of global Core Audio process taps.
 
-## 0.2 — Read-only system capture probe
-Use CATapDescription and AudioHardwareCreateProcessTap on macOS 14.2+. Include NSAudioCaptureUsageDescription in the actual app bundle. Private aggregate device with the tap as input. Explicit Start and Stop; never mute or replay captured audio in the probe. Verify permission denied, silence, teardown, device changes and sample format. Do not store samples.
+- Global stereo tap excludes WaveEQ's audio processes and all process IDs assigned to custom-volume channels.
+- Each custom app channel has a dedicated stereo process tap. Both kinds use private aggregate devices with the physical default output as clock master.
+- The C IOProc uses preallocated filter state and atomic controls, with a gain ramp and ten peaking filters. No allocation, locking, logging or UI work in callbacks. A hard sample clamp is not a peak limiter; separate routes mix at the HAL.
+- Main actor owns route lifecycles and reconciles process membership/default output/sample rate once per second. Route changes stop and recreate devices (possible short interruptions). Muting is limited to .mutedWhenTapped. A callback/layout watchdog stops routing on failures. Teardown releases IOProc, aggregate and tap.
+- Only mono/stereo float PCM accepted. Verify output format and frame layout. Protected audio, non-default routes, aggregate devices, AirPlay/Bluetooth and helper-process attribution require device validation.
+- No capture until explicit enable. No audio recording or persistence.
 
-## 0.3 — Global audio routing
-Exclude WaveEQ's own process, use bounded preallocated PCM buffers and format-aware DSP, synchronize input/output clocks, manage drift and underrun, validate physical output before switching mute behavior. On errors, disable processing and restore original audio. Measure latency and CPU, test speaker/headphone/Bluetooth changes, sleep/wake and app quit.
+## QA gate
+Build and run on macOS. Verify Chrome and Music separately and simultaneously; master at 50%, EQ bypass, per-app 25%, mute and restore, app restart, permission denial, Disable/Quit, default output changes. Observe CPU, latency and interruptions. If audio is lost, disable routing immediately. No production claim before tests pass.
 
-## 0.4 — Product UI
-Improve controls, add spectrum and peak limiter, profiles per device, login item and distribution signing. No per-app volume promises before separate taps are verified.
-
-## References
-- Apple: https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps
-- Apple: https://developer.apple.com/documentation/avfaudio/avaudiouniteq
-
-Use public APIs only. No audio upload or telemetry.
+References: https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps

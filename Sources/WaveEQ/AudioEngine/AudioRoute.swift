@@ -1,0 +1,85 @@
+import CoreAudio
+import Foundation
+import WaveEQCore
+import WaveEQRealtime
+
+/// Each private aggregate contains one tap and the physical output, sharing its clock.
+final class AudioRoute {
+    private var tap = AudioObjectID(0)
+    private var aggregate = AudioObjectID(0)
+    private var io: AudioDeviceIOProcID?
+    private var dsp: OpaquePointer?
+    private var started = false
+    private var lastFrames: UInt32 = 0
+    private var lastProgress = ProcessInfo.processInfo.systemUptime
+    let key: String
+
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float) throws {
+        self.key = key
+        do {
+            description.name = "WaveEQ " + key
+            description.isPrivate = true
+            description.muteBehavior = .mutedWhenTapped
+            try HAL.check(AudioHardwareCreateProcessTap(description, &tap), "Create audio tap")
+            let format = try HAL.read(tap, kAudioTapPropertyFormat, AudioStreamBasicDescription())
+            guard HAL.floatPCM(format) else { throw AudioFailure.unsupported("Unsupported tap format.") }
+            let uid = try HAL.string(output, kAudioDevicePropertyDeviceUID)
+            let composition: [String: Any] = [
+                kAudioAggregateDeviceNameKey: "WaveEQ " + key,
+                kAudioAggregateDeviceUIDKey: UUID().uuidString,
+                kAudioAggregateDeviceIsPrivateKey: true,
+                kAudioAggregateDeviceIsStackedKey: false,
+                kAudioAggregateDeviceMainSubDeviceKey: uid,
+                kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid]],
+                kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: description.uuid.uuidString,
+                                                   kAudioSubTapDriftCompensationKey: true]],
+                kAudioAggregateDeviceTapAutoStartKey: true
+            ]
+            try HAL.check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregate), "Create private audio device")
+            try HAL.validateOutput(aggregate)
+            let rate = try HAL.rate(aggregate)
+            guard abs(rate - (try HAL.rate(output))) < 1 else {
+                throw AudioFailure.unsupported("Audio clocks do not match.")
+            }
+            guard let context = WaveEQDSPCreate(rate) else { throw AudioFailure.unsupported("Could not initialize audio processing.") }
+            dsp = context
+            configure(settings, volume: volume)
+            try HAL.check(WaveEQInstallIO(aggregate, context, &io), "Install audio callback")
+            try HAL.check(AudioDeviceStart(aggregate, io), "Start audio routing")
+            started = true
+        } catch {
+            stop()
+            throw error
+        }
+    }
+    func configure(_ settings: EQSettings, volume: Float) {
+        guard let dsp else { return }
+        let gains = settings.enabled ? settings.gains : Array(repeating: Float(0), count: 10)
+        let gain = settings.enabled ? pow(10, (settings.preamp + settings.inputAttenuationDB)/20) : 1
+        gains.withUnsafeBufferPointer {
+            WaveEQDSPConfigure(dsp, $0.baseAddress!, min(1,max(0,volume))*gain)
+        }
+    }
+    func checkHealth() throws {
+        guard let dsp else { return }
+        if WaveEQDSPFault(dsp) != 0 { throw AudioFailure.unsupported("Unexpected audio buffer layout. Processing stopped to restore original audio.") }
+        let frames = WaveEQDSPFrames(dsp)
+        if frames != lastFrames {
+            lastFrames = frames
+            lastProgress = ProcessInfo.processInfo.systemUptime
+        } else if ProcessInfo.processInfo.systemUptime - lastProgress > 4 {
+            throw AudioFailure.unsupported("No audio callback received. Check System Audio Recording permission and output device.")
+        }
+    }
+    func stop() {
+        if started { _ = AudioDeviceStop(aggregate, io); started = false }
+        if let io {
+            _ = AudioDeviceDestroyIOProcID(aggregate, io)
+            self.io = nil
+        }
+        if aggregate != 0 { _ = AudioHardwareDestroyAggregateDevice(aggregate); aggregate = 0 }
+        if tap != 0 { _ = AudioHardwareDestroyProcessTap(tap); tap = 0 }
+        if let dsp { WaveEQDSPDestroy(dsp); self.dsp = nil }
+    }
+    deinit { stop() }
+}

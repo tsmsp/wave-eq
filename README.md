@@ -1,35 +1,27 @@
 # WaveEQ
 
-Native macOS audio equalizer, built with Swift, SwiftUI and Apple audio frameworks. No third-party packages, drivers, backend or telemetry.
+Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
-## Current milestone — 0.1.0 audio laboratory
+## 0.2.0 — Experimental system audio
 
-- Ten-band graphic equalizer, preamp, bypass, presets and local persistence.
-- Real AVAudioEngine playback and EQ processing for a user-selected local audio file.
-- Conservative automatic gain headroom; this is not a peak limiter.
-- Window and menu-bar controls.
-- **System-wide capture and processing are not implemented yet.** This build does not intercept Spotify, browsers or other applications, change the default output, or mute system audio.
+- Global ten-band EQ, preamp, bypass, master gain and presets.
+- Automatic Core Audio process discovery, per-app volume and mute.
+- Private process taps and aggregate devices on the default output. Apps with custom volumes use separate channels, excluded from the global tap; every channel receives the same EQ.
+- Manual enable/disable; no system default changes; attempts to tear down taps on errors.
+- No file picker or local playback mode.
 
-## Run on macOS
+**Not yet verified on physical macOS audio hardware.** Supports only mono/stereo float PCM, assumes playback on the default output, and does not promise protected media, every helper-process mapping, multi-output, Bluetooth transitions or glitch-free reconfiguration. Per-app settings can rebuild routes at the next one-second refresh. No true peak limiter. Test at low volume. Do not run another system-wide audio processor simultaneously.
 
-Requires macOS 14.2+ and Xcode 15.2+ (or a newer compatible Swift toolchain).
+## Run
+
+macOS 14.4+; Xcode / Swift 5.9 or newer compatible SDK. Use the bundled app for capture permission:
 
 ```sh
 swift test
-swift run WaveEQ
-```
-
-Alternatively open Package.swift in Xcode, select the WaveEQ scheme and run on My Mac. For a local app bundle:
-
-```sh
 sh scripts/build-app.sh
 open dist/WaveEQ.app
 ```
 
-Use a local audio file you own, start at a low system volume, select a preset, and compare bypass on/off. No audio is recorded or uploaded.
+Play audio in Chrome or Music. Click Enable System Audio and grant System Audio Recording permission. If macOS asks you to relaunch, quit and reopen the app. First verify normal sound, then master gain, EQ and individual app volume. Disable System Audio or quit to restore normal playback. If audio is interrupted, disable immediately.
 
-## Next milestone
-
-Validate Core Audio Process Taps with explicit user permission and no muting first. Then implement format-aware output routing, self-exclusion, bounded real-time buffering and fail-open restoration. See [architecture](docs/architecture.md).
-
-No macOS build or physical audio test has yet been confirmed for this initial commit.
+See docs/architecture.md. No recorded audio is stored or transmitted.
