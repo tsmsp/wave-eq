@@ -6,7 +6,7 @@ typedef struct WaveEQDSP WaveEQDSP;
 WaveEQDSP *WaveEQDSPCreate(double rate);
 void WaveEQDSPDestroy(WaveEQDSP *dsp);
 void WaveEQDSPConfigure(WaveEQDSP *dsp, const float *gains, float level);
-// Up to twenty normalized biquads, five doubles each: b0,b1,b2,a1,a2. Single control writer.
+// Up to twenty-three normalized biquads, five doubles each: b0,b1,b2,a1,a2. Single control writer.
 void WaveEQDSPConfigureBiquads(WaveEQDSP *dsp, const double *coefficients, uint32_t count, float level);
 #define WAVEEQ_SPECTRUM_BANDS 16
 void WaveEQDSPSetSpectrumEnabled(WaveEQDSP *dsp, int enabled);

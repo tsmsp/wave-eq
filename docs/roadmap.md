@@ -55,3 +55,6 @@ Session-local A/B snapshots with outgoing edits retained. Global tonal FX bypass
 
 ## 0.9.6 Loudness Equalization
 A/B and FX bypass validated by user. Optional attenuation-only source RMS leveler, -30 to -12 dBFS target, maximum 18 dB attenuation, smooth recovery, per-route processing before manual volume and effects. No automatic boost or LUFS claim. Global persistent setting independent of sound snapshots, respects FX bypass. macOS QA pending.
+
+## 0.9.7 Bass Enhancer and Voice Clarity
+Loudness validated by user. Independent 0–6 dB tonal controls, 90 Hz shelf, 300 Hz cut and 2.8 kHz presence bell. Conservative headroom, three additional biquad slots, existing coefficient crossfade, global bypass, sound snapshots and legacy preset compatibility. macOS QA pending.

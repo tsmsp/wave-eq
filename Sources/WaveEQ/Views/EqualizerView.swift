@@ -6,6 +6,8 @@ struct EqualizerView: View {
     @ObservedObject var model: WaveEQModel
     @AppStorage("waveeq.console.soundPresetsExpanded") private var soundPresetsExpanded = true
     @AppStorage("waveeq.console.loudnessExpanded") private var loudnessExpanded = true
+    @AppStorage("waveeq.console.bassExpanded") private var bassExpanded = true
+    @AppStorage("waveeq.console.voiceExpanded") private var voiceExpanded = true
     @State private var expertIndex = 0
     @AppStorage("waveeq.console.mixerExpanded") private var mixerExpanded = true
     @AppStorage("waveeq.console.spectrumExpanded") private var spectrumExpanded = true
@@ -67,6 +69,14 @@ struct EqualizerView: View {
                     StudioPanel(title: "Echo & Delay",expanded: $echoExpanded,
                                 enabled: Binding(get: { model.echo.enabled },set: { model.setEchoEnabled($0) })) {
                         StudioEchoDelayPanel(model: model)
+                    }
+                    StudioPanel(title: "Bass Enhancer",expanded: $bassExpanded,
+                                enabled: Binding(get: { model.enhancement.bassEnabled },set: { model.setBassEnabled($0) })) {
+                        StudioToneEnhancementPanel(model: model,bass: true)
+                    }
+                    StudioPanel(title: "Voice Clarity",expanded: $voiceExpanded,
+                                enabled: Binding(get: { model.enhancement.voiceEnabled },set: { model.setVoiceEnabled($0) })) {
+                        StudioToneEnhancementPanel(model: model,bass: false)
                     }
                     StudioPanel(title: "Loudness Equalization",expanded: $loudnessExpanded,
                                 enabled: Binding(get: { model.loudness.enabled },set: { model.setLoudnessEnabled($0) })) {

@@ -7,6 +7,7 @@ import WaveEQCore
 final class WaveEQModel: ObservableObject {
     @Published private(set) var effectsBypassed = false
     @Published private(set) var comparison = SoundComparison()
+    @Published private(set) var enhancement = ToneEnhancement()
     @Published private(set) var loudness = LoudnessSettings()
     @Published private(set) var settings: EQSettings
     @Published private(set) var eqMode = "Advanced"
@@ -87,6 +88,8 @@ final class WaveEQModel: ObservableObject {
         space = Self.load(AcousticSpaceSettings.self,key: "waveeq.acousticSpace.v1") ?? AcousticSpaceSettings()
         echo = Self.load(EchoDelaySettings.self,key: "waveeq.echoDelay.v1") ?? EchoDelaySettings()
         loudness = Self.load(LoudnessSettings.self,key: "waveeq.loudness.v1") ?? LoudnessSettings()
+        enhancement = Self.load(ToneEnhancement.self,key: "waveeq.enhancement.v1") ?? ToneEnhancement()
+        engine.setEnhancement(enhancement)
         engine.setLoudness(loudness)
         engine.setEcho(echo)
         engine.setSpace(space)
@@ -371,7 +374,7 @@ final class WaveEQModel: ObservableObject {
         s.graphic = eqMode == "Expert" ? (Self.load(EQSettings.self,key: "waveeq.settings.v1") ?? EQSettings()) : settings
         s.expert = eqMode == "Expert" ? settings : (Self.load(EQSettings.self,key: "waveeq.expertSettings.v1") ?? EQSettings(expertBands: ExpertEQ.flat))
         s.mode = eqMode; s.balance = balance; s.limiter = limiter
-        s.stereo = stereo; s.compressor = compressor; s.exciter = exciter; s.space = space; s.echo = echo
+        s.stereo = stereo; s.compressor = compressor; s.exciter = exciter; s.space = space; s.echo = echo; s.enhancement = enhancement
         return s
     }
     var selectedSoundPresetID: String {
@@ -406,6 +409,7 @@ final class WaveEQModel: ObservableObject {
         updateExciter(s.exciter)
         updateSpace(s.space)
         updateEcho(s.echo)
+        updateEnhancement(s.enhancement)
         update(eqMode == "Expert" ? s.expert : s.graphic, selection: PresetSelection.custom)
         rememberSoundSelection(selection)
         syncBooster()
@@ -457,6 +461,18 @@ final class WaveEQModel: ObservableObject {
         save(master, key: "waveeq.master.v1")
         save(previousMaster, key: "waveeq.previousMaster.v1")
         engine.apply(settings, volumes: volumes, master: master)
+    }
+    func updateEnhancement(_ value: ToneEnhancement) {
+        enhancement = value
+        engine.setEnhancement(value)
+        engine.apply(settings,volumes: volumes,master: master)
+        save(value,key: "waveeq.enhancement.v1")
+    }
+    func setBassEnabled(_ enabled: Bool) {
+        var next = enhancement; next.bassEnabled = enabled; updateEnhancement(next)
+    }
+    func setVoiceEnabled(_ enabled: Bool) {
+        var next = enhancement; next.voiceEnabled = enabled; updateEnhancement(next)
     }
     func updateLoudness(_ next: LoudnessSettings) {
         loudness = next

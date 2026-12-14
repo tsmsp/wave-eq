@@ -11,7 +11,23 @@ public struct SoundSnapshot: Codable, Equatable, Sendable {
     public var exciter = ExciterSettings()
     public var space = AcousticSpaceSettings()
     public var echo = EchoDelaySettings()
+    public var enhancement = ToneEnhancement()
     public init() {}
+    private enum CodingKeys: String,CodingKey { case graphic,expert,mode,balance,limiter,stereo,compressor,exciter,space,echo,enhancement }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        graphic = try c.decode(EQSettings.self,forKey: .graphic)
+        expert = try c.decode(EQSettings.self,forKey: .expert)
+        mode = try c.decode(String.self,forKey: .mode)
+        balance = try c.decode(Float.self,forKey: .balance)
+        limiter = try c.decode(LimiterSettings.self,forKey: .limiter)
+        stereo = try c.decode(StereoSettings.self,forKey: .stereo)
+        compressor = try c.decode(CompressorSettings.self,forKey: .compressor)
+        exciter = try c.decode(ExciterSettings.self,forKey: .exciter)
+        space = try c.decode(AcousticSpaceSettings.self,forKey: .space)
+        echo = try c.decode(EchoDelaySettings.self,forKey: .echo)
+        enhancement = try c.decodeIfPresent(ToneEnhancement.self,forKey: .enhancement) ?? ToneEnhancement()
+    }
     public var valid: Bool {
         ["Basic","Advanced","Expert"].contains(mode) && graphic.expertBands == nil &&
         expert.expertBands?.count == ExpertEQ.bandCount && balance.isFinite && (-1...1).contains(balance)
@@ -35,19 +51,26 @@ public struct SoundPreset: Codable, Equatable, Identifiable, Sendable {
 public enum SoundPresetFile {
     private struct Envelope: Codable { let version: Int; let preset: SoundPreset }
     public static func encode(_ preset: SoundPreset) throws -> Data {
-        try JSONEncoder().encode(Envelope(version: 1, preset: preset))
+        try JSONEncoder().encode(Envelope(version: 2, preset: preset))
     }
     public static func decode(_ data: Data) throws -> SoundPreset {
         guard data.count <= 65536 else { throw CocoaError(.fileReadCorruptFile) }
         let envelope = try JSONDecoder().decode(Envelope.self, from: data)
         let name = SoundPreset.cleanName(envelope.preset.name)
-        guard envelope.version == 1, !name.isEmpty, envelope.preset.snapshot.valid else {
+        guard [1,2].contains(envelope.version), !name.isEmpty, envelope.preset.snapshot.valid else {
             throw CocoaError(.fileReadCorruptFile)
         }
         // Reject values silently normalized by existing DSP decoders.
         let original = try JSONSerialization.jsonObject(with: data) as? NSDictionary
-        let normalized = try JSONSerialization.jsonObject(with: JSONEncoder().encode(envelope)) as? NSDictionary
-        guard original == normalized else { throw CocoaError(.fileReadCorruptFile) }
+        var normalized = try JSONSerialization.jsonObject(with: JSONEncoder().encode(envelope)) as? [String:Any]
+        if envelope.version == 1, let sourcePreset = original?["preset"] as? [String:Any],
+           let sourceSnapshot = sourcePreset["snapshot"] as? [String:Any], sourceSnapshot["enhancement"] == nil,
+           var preset = normalized?["preset"] as? [String:Any], var snapshot = preset["snapshot"] as? [String:Any] {
+            snapshot.removeValue(forKey: "enhancement")
+            preset["snapshot"] = snapshot
+            normalized?["preset"] = preset
+        }
+        guard let normalized, original == (normalized as NSDictionary) else { throw CocoaError(.fileReadCorruptFile) }
         return SoundPreset(name: name, snapshot: envelope.preset.snapshot)
     }
 }

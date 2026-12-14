@@ -5,6 +5,9 @@ import WaveEQCore
 @MainActor
 final class SystemAudioEngine {
     private(set) var effectsBypassed = false
+    private var enhancement = ToneEnhancement()
+    private var effectiveEnhancement: ToneEnhancement { effectsBypassed ? ToneEnhancement() : enhancement }
+    func setEnhancement(_ value: ToneEnhancement) { enhancement = value }
     private var loudness = LoudnessSettings()
     private var effectiveLoudness: LoudnessSettings { effectsBypassed ? LoudnessSettings() : loudness }
     func setLoudness(_ value: LoudnessSettings) {
@@ -91,12 +94,12 @@ final class SystemAudioEngine {
             // Start the shared channel first, as in the previously validated engine.
             let global = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
             routes.append(try AudioRoute(key: "__global", description: global, output: output,
-                                         settings: effectiveEQ(settings), volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness))
+                                         settings: effectiveEQ(settings), volume: master, balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness, enhancement: effectiveEnhancement))
             for (key, objects) in selected.sorted(by: { $0.key < $1.key }) where !keptKeys.contains(key) {
                 let description = CATapDescription(stereoMixdownOfProcesses: objects)
                 routes.append(try AudioRoute(key: key, description: description, output: output,
                                              settings: effectiveEQ(settings), volume: master*(volumes[key] ?? 1),
-                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness))
+                                             balance: balance, spectrumEnabled: spectrumEnabled, limiter: limiter, stereo: effectiveStereo, compressor: effectiveCompressor, exciter: effectiveExciter, correction: effectiveCorrection, space: effectiveSpace, echo: effectiveEcho, loudness: effectiveLoudness, enhancement: effectiveEnhancement))
             }
             signature = next
             applyCompressor()
@@ -108,7 +111,7 @@ final class SystemAudioEngine {
     }
     func apply(_ settings: EQSettings, volumes: [String: Float], master: Float) {
         for route in routes {
-            route.configure(effectiveEQ(settings), volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)), correction: effectiveCorrection)
+            route.configure(effectiveEQ(settings), volume: master*(route.key == "__global" ? 1 : (volumes[route.key] ?? 1)), correction: effectiveCorrection, enhancement: effectiveEnhancement)
         }
     }
     func setCorrection(_ value: HeadphoneCorrection?) { correction = value }

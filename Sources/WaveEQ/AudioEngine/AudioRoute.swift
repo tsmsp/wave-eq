@@ -13,6 +13,7 @@ final class AudioRoute {
     private var sampleRate = 48000.0
     private var cachedGainSettings: EQSettings?
     private var cachedCorrection: HeadphoneCorrection?
+    private var cachedEnhancement = ToneEnhancement()
     private var cachedGain: Float = 1
     private var cachedBiquads: [Double] = []
     private var cachedVolume: Float?
@@ -20,7 +21,7 @@ final class AudioRoute {
     private var lastProgress = ProcessInfo.processInfo.systemUptime
     let key: String
 
-    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil, space: AcousticSpaceSettings = AcousticSpaceSettings(), echo: EchoDelaySettings = EchoDelaySettings(), loudness: LoudnessSettings = LoudnessSettings()) throws {
+    init(key: String, description: CATapDescription, output: AudioObjectID, settings: EQSettings, volume: Float, balance: Float = 0, spectrumEnabled: Bool = true, limiter: LimiterSettings = LimiterSettings(), stereo: StereoSettings = StereoSettings(), compressor: CompressorSettings = CompressorSettings(), exciter: ExciterSettings = ExciterSettings(), correction: HeadphoneCorrection? = nil, space: AcousticSpaceSettings = AcousticSpaceSettings(), echo: EchoDelaySettings = EchoDelaySettings(), loudness: LoudnessSettings = LoudnessSettings(), enhancement: ToneEnhancement = ToneEnhancement()) throws {
         self.key = key
         do {
             description.name = "WaveEQ " + key
@@ -50,7 +51,7 @@ final class AudioRoute {
             guard let context = WaveEQDSPCreate(rate) else { throw AudioFailure.unsupported("Could not initialize audio processing.") }
             dsp = context
             sampleRate = rate
-            configure(settings, volume: volume, correction: correction)
+            configure(settings, volume: volume, correction: correction, enhancement: enhancement)
             setBalance(balance)
             setSpectrumEnabled(spectrumEnabled)
             setLimiter(limiter)
@@ -68,9 +69,9 @@ final class AudioRoute {
             throw AudioFailure.unsupported("Route \(key): \(error.localizedDescription)")
         }
     }
-    func configure(_ settings: EQSettings, volume: Float, correction: HeadphoneCorrection? = nil) {
+    func configure(_ settings: EQSettings, volume: Float, correction: HeadphoneCorrection? = nil, enhancement: ToneEnhancement = ToneEnhancement()) {
         guard let dsp else { return }
-        let changed = cachedGainSettings != settings || cachedCorrection != correction
+        let changed = cachedGainSettings != settings || cachedCorrection != correction || cachedEnhancement != enhancement
         let safeVolume = min(1,max(0,volume))
         guard changed || cachedVolume != safeVolume else { return }
         if changed {
@@ -87,11 +88,21 @@ final class AudioRoute {
             } else {
                 cachedBiquads = settings.expertBands?.flatMap { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate).values : ExpertBiquad.identity.values } ?? []
             }
+            if enhancement.active {
+                // Reserve the first twenty slots for existing correction and EQ.
+                if cachedBiquads.isEmpty {
+                    cachedBiquads = toneBands.flatMap { settings.enabled ? ExpertEQ.coefficients($0,sampleRate: sampleRate).values : ExpertBiquad.identity.values }
+                }
+                while cachedBiquads.count < 100 { cachedBiquads += ExpertBiquad.identity.values }
+                cachedBiquads += enhancement.bands.flatMap { ExpertEQ.coefficients($0,sampleRate: sampleRate).values }
+                cachedGain *= enhancement.headroomScalar
+            }
+            cachedEnhancement = enhancement
             cachedGainSettings = settings
             cachedCorrection = correction
         }
         cachedVolume = safeVolume
-        if settings.expertBands != nil || correction?.enabled == true {
+        if settings.expertBands != nil || correction?.enabled == true || enhancement.active {
             let count = UInt32(cachedBiquads.count/5)
             cachedBiquads.withUnsafeBufferPointer {
                 WaveEQDSPConfigureBiquads(dsp,$0.baseAddress,count,safeVolume*cachedGain)
