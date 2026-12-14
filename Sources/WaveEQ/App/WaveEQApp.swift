@@ -7,8 +7,12 @@ struct WaveEQApp: App {
     @StateObject private var model = WaveEQModel()
     var body: some Scene {
         WindowGroup("WaveEQ", id: "equalizer") {
-            EqualizerView(model: model).frame(minWidth: 620, minHeight: 520)
-        }.defaultSize(width: 700, height: 740)
+            EqualizerView(model: model)
+                .frame(minWidth: 420, idealWidth: 432, maxWidth: 500,
+                       minHeight: 520, idealHeight: 768, maxHeight: .infinity)
+        }
+        .defaultSize(width: 432, height: 768)
+        .windowResizability(.contentSize)
         MenuBarExtra("WaveEQ", systemImage: "waveform") {
             MenuControls(model: model)
         }

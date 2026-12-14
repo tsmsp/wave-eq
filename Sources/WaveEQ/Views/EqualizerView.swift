@@ -15,23 +15,27 @@ struct EqualizerView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            VStack(spacing: 10) {
+                masterCard
+                Picker("Section", selection: $section) {
+                    Text("Equalizer").tag("Equalizer")
+                    Text("Application Mixer").tag("Mixer")
+                }.pickerStyle(.segmented).labelsHidden()
+            }.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    masterCard
-                    Picker("Section", selection: $section) {
-                        Text("Equalizer").tag("Equalizer")
-                        Text("Application Mixer").tag("Mixer")
-                    }.pickerStyle(.segmented).labelsHidden()
+                VStack(alignment: .leading, spacing: 12) {
                     if section == "Equalizer" { equalizerCard } else { mixerCard }
-                }.padding(20)
+                }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 12)
             }
+            .frame(maxHeight: .infinity)
             Divider()
             HStack(spacing: 8) {
                 Circle().fill(model.hasError ? Color.orange : (model.isActive ? Color.green : Color.secondary)).frame(width: 7, height: 7)
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text("WaveEQ 0.3").font(.caption2).foregroundStyle(.tertiary)
-            }.padding(.horizontal, 20).padding(.vertical, 10)
+                Text("0.3.1").font(.caption2.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+            }.padding(.horizontal, 14).padding(.vertical, 8)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .sheet(isPresented: $showSave) {
@@ -53,17 +57,18 @@ struct EqualizerView: View {
     }
     private var header: some View {
         HStack(spacing: 12) {
-            Image(systemName: "waveform").font(.system(size: 25, weight: .medium))
-                .foregroundStyle(Color.accentColor).frame(width: 44, height: 44)
+            Image(systemName: "waveform").font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color.accentColor).frame(width: 36, height: 36)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 4) {
-                Text("WaveEQ").font(.title2.bold())
+                Text("WaveEQ").font(.headline)
                 Label(model.outputName, systemImage: "speaker.wave.2").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail).help(model.outputName)
             }
             Spacer()
             Toggle("System audio", isOn: Binding(get: { model.isActive }, set: { if $0 { model.start() } else { model.stop() } }))
-                .toggleStyle(.switch)
-        }.padding(20)
+                .toggleStyle(.switch).controlSize(.small).fixedSize()
+        }.padding(14)
     }
     private var masterCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -83,10 +88,10 @@ struct EqualizerView: View {
             if !model.isActive {
                 Text("Controls are saved. Enable system audio to apply them.").font(.caption).foregroundStyle(.secondary)
             }
-        }.padding(16).modifier(PanelStyle())
+        }.padding(12).modifier(PanelStyle())
     }
     private var equalizerCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Global equalizer").font(.headline)
                 Spacer()
@@ -118,7 +123,7 @@ struct EqualizerView: View {
                 Button { presetName = ""; showSave = true } label: { Image(systemName: "plus") }.help("Save as preset")
                 Button { showDelete = true } label: { Image(systemName: "trash") }.help("Delete selected preset").disabled(model.selectedProfile == nil)
             }
-            BandGraph(gains: model.settings.gains).frame(height: 104)
+            BandGraph(gains: model.settings.gains).frame(height: 90)
                 .opacity(model.settings.enabled ? 1 : 0.4)
                 .accessibilityLabel("Equalizer band settings, not a live spectrum")
             if mode == "Basic" {
@@ -130,7 +135,7 @@ struct EqualizerView: View {
                 }.disabled(!model.settings.enabled)
                 Text("Basic controls adjust groups of the ten existing frequency bands.").font(.caption).foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     ForEach(EQSettings.frequencies.indices, id: \.self) { index in
                         Fader(title: frequencyLabel(index), value: Binding(get: { Double(model.settings.gains[index]) },
                               set: { model.setGain(Float($0), index: index) }))
@@ -145,7 +150,7 @@ struct EqualizerView: View {
                 Text(String(format: "%+.0f dB", model.settings.preamp)).monospacedDigit().frame(width: 62)
             }.disabled(!model.settings.enabled)
             Text(String(format: "Automatic headroom: %.0f dB", model.settings.inputAttenuationDB)).font(.caption).foregroundStyle(.secondary)
-        }.padding(16).modifier(PanelStyle())
+        }.padding(12).modifier(PanelStyle())
     }
     private var mixerCard: some View {
         let visible = model.apps.filter { showInactive || $0.active || (model.volumes[$0.id] ?? 1) < 0.999 }
@@ -160,13 +165,13 @@ struct EqualizerView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "speaker.wave.2").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No active audio applications").font(.headline)
-                    Text("Play audio in Chrome, Music or another application.").font(.caption).foregroundStyle(.secondary)
+                    Text("Play audio in Chrome, Music or another application.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity).padding(30)
             }
             ForEach(visible) { app in
                 MixerRow(app: app, model: model)
             }
-        }.padding(16).modifier(PanelStyle())
+        }.padding(12).modifier(PanelStyle())
     }
     private func frequencyLabel(_ index: Int) -> String {
         let f = EQSettings.frequencies[index]
@@ -187,7 +192,7 @@ private struct Fader: View {
     @Binding var value: Double
     var body: some View {
         VStack(spacing: 6) {
-            Text(String(format: "%+.0f", value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(String(format: "%+.0f", value)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
             GeometryReader { geometry in
                 let height = max(1, geometry.size.height - 14)
                 let y = 7 + (12 - min(12,max(-12,value))) / 24 * height
@@ -205,8 +210,8 @@ private struct Fader: View {
                     .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local).onChanged { drag in
                         value = min(12,max(-12,(12 - (drag.location.y-7)/height*24).rounded()))
                     })
-            }.frame(height: 110)
-            Text(title).font(.caption.monospacedDigit())
+            }.frame(height: 104)
+            Text(title).font(.caption2.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
         }.frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title + " gain")

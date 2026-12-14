@@ -2,6 +2,12 @@
 
 Native macOS system audio equalizer and per-application volume mixer. SwiftUI, Core Audio and a C real-time DSP path. No drivers, third-party dependencies, backend or telemetry.
 
+## 0.3.1 — Portrait layout
+
+- Default window content size 432 × 768 points (9:16), adjustable width 420–500 points and height.
+- Master volume and Equalizer/Mixer tabs remain visible while the selected panel scrolls.
+- Compact controls and ten-band EQ preserved. No audio engine changes.
+
 ## 0.3.0 — Product experience (experimental audio routing)
 
 - Separate equalizer and mixer panels, Basic grouped controls and Advanced ten-band EQ.
